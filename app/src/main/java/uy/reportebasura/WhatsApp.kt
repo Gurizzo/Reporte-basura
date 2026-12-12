@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import java.util.Locale
 
 /** Preferencias guardadas en SharedPreferences. */
 object Ajustes {
@@ -60,10 +59,7 @@ object Ajustes {
     fun mensaje(ctx: Context, r: Reporte): String {
         val sb = StringBuilder(plantilla(ctx).replace("{direccion}", r.lugar()))
         if (!plantilla(ctx).contains("{direccion}")) sb.append(" ").append(r.lugar())
-        if (enlace(ctx) && r.tieneCoordenadas()) {
-            sb.append("\nhttps://maps.google.com/?q=")
-                .append(String.format(Locale.US, "%.6f,%.6f", r.lat, r.lon))
-        }
+        if (enlace(ctx)) EnlaceMapa.web(r)?.let { sb.append("\n").append(it) }
         return sb.toString()
     }
 }

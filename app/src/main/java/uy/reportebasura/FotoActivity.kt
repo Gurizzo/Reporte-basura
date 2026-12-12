@@ -26,6 +26,7 @@ class FotoActivity : Activity() {
     private lateinit var id: String
     private lateinit var dir: TextView
     private lateinit var datos: TextView
+    private lateinit var aviso: TextView
     private lateinit var estado: TextView
     private lateinit var btnEstado: Button
     private lateinit var btnRegeo: Button
@@ -41,6 +42,7 @@ class FotoActivity : Activity() {
 
         dir = findViewById(R.id.dir)
         datos = findViewById(R.id.datos)
+        aviso = findViewById(R.id.aviso)
         estado = findViewById(R.id.estado)
         btnEstado = findViewById(R.id.btn_estado)
         btnRegeo = findViewById(R.id.btn_regeo)
@@ -85,17 +87,31 @@ class FotoActivity : Activity() {
         val r = Repo.get(id) ?: return finish()
         Estado.pintar(estado, r)
         dir.text = if (r.direccion.isNullOrBlank()) "(sin dirección)" else r.direccion
+        val textoAviso = when {
+            r.buscandoUbicacion -> null
+            r.sinUbicacion() -> "⚠ No se pudo obtener la ubicación. Escribí la dirección con «Editar dirección»."
+            r.revisar -> "⚠ Revisá la dirección: la ubicación puede no ser exacta. Corregila con «Editar dirección» o, si está bien, guardala igual."
+            else -> null
+        }
+        aviso.text = textoAviso
+        aviso.visibility = if (textoAviso != null) View.VISIBLE else View.GONE
         val f = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-UY"))
         val lineas = mutableListOf("Sacada el ${f.format(Date(r.creado))}")
         r.coordenadas()?.let { c ->
-            lineas += "Coordenadas: $c" + (r.precision?.let { " (±${it.toInt()} m)" } ?: "")
-        } ?: run { lineas += "Sin coordenadas GPS" }
+            lineas += "Coordenadas: $c" + when {
+                r.direccionManual -> " (de la dirección escrita)"
+                r.precision != null -> " (±${r.precision!!.toInt()} m)"
+                else -> ""
+            }
+        } ?: run {
+            lineas += if (r.direccion.isNullOrBlank()) "Sin coordenadas GPS" else "Sin coordenadas: el mapa busca la dirección escrita"
+        }
         r.enviadoEn?.let { lineas += "Enviada el ${f.format(Date(it))}" }
         lineas += "Se borra sola el ${f.format(Date(r.venceEn()))}"
         datos.text = lineas.joinToString("\n")
         btnEstado.text = if (r.enviado) "Marcar como pendiente" else "Marcar como enviada"
         btnRegeo.visibility = if (r.tieneCoordenadas()) View.VISIBLE else View.GONE
-        btnMapa.visibility = if (r.tieneCoordenadas()) View.VISIBLE else View.GONE
+        btnMapa.visibility = if (!r.sinUbicacion()) View.VISIBLE else View.GONE
     }
 
     private fun enviar() {
@@ -136,17 +152,33 @@ class FotoActivity : Activity() {
             .setTitle("Dirección")
             .setView(marco)
             .setPositiveButton("Guardar") { _, _ ->
-                Repo.actualizar(id) { it.direccion = campo.text.toString().trim().ifEmpty { null } }
-                mostrar()
+                guardarDireccion(campo.text.toString().trim())
             }
             .setNegativeButton("Cancelar", null)
             .show()
+    }
+
+    /**
+     * Las coordenadas anteriores se descartan ya mismo y se buscan las de la dirección escrita. Mientras
+     * no lleguen (o si no se encuentran) el enlace y el mapa buscan el texto.
+     */
+    private fun guardarDireccion(texto: String) {
+        var buscar = false
+        Repo.actualizar(id) { buscar = it.corregirDireccion(texto) }
+        mostrar()
+        val r = Repo.get(id) ?: return
+        if (!buscar) return
+        Direcciones.ubicar(this, texto, r.latFoto, r.lonFoto) { c ->
+            if (c != null) Repo.actualizar(id) { it.coordenadasDeDireccion(texto, c.first, c.second) }
+            if (!isDestroyed) mostrar()
+        }
     }
 
     private fun buscarDireccion() {
         val r = Repo.get(id) ?: return
         val lat = r.lat ?: return
         val lon = r.lon ?: return
+        val antes = r.direccion
         btnRegeo.isEnabled = false
         Direcciones.buscar(this, lat, lon) { d ->
             if (isDestroyed) return@buscar
@@ -154,7 +186,7 @@ class FotoActivity : Activity() {
             if (d == null) {
                 Toast.makeText(this, "No se pudo obtener la dirección (¿sin internet?)", Toast.LENGTH_LONG).show()
             } else {
-                Repo.actualizar(id) { it.direccion = d }
+                Repo.actualizar(id) { it.direccionDeCoordenadas(lat, lon, antes, d) }
                 mostrar()
             }
         }
@@ -165,11 +197,11 @@ class FotoActivity : Activity() {
         if (Simulacion.ACTIVA) {
             Toast.makeText(this, "Demo: la ubicación es inventada, no se abre el mapa", Toast.LENGTH_LONG).show(); return
         }
-        val c = String.format(Locale.US, "%.6f,%.6f", r.lat, r.lon)
+        val geo = EnlaceMapa.geo(r) ?: return
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$c?q=$c(Basura)")))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(geo)))
         } catch (e: ActivityNotFoundException) {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$c")))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(EnlaceMapa.web(r))))
         }
     }
 }

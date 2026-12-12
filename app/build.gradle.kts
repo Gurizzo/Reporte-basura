@@ -21,8 +21,8 @@ android {
         applicationId = "uy.reportebasura"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     // normal: la app de siempre. demo: cámara, ubicación y WhatsApp simulados (se instala aparte).
@@ -51,6 +51,10 @@ android {
     }
 
     buildTypes {
+        // Se instala aparte («Basura (prueba)»): así probar no toca los reportes de la app real.
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -85,6 +89,9 @@ android {
     }
 }
 
-// Sin dependencias: solo el SDK de Android y la librería estándar de Kotlin (que R8 recorta).
+// Sin dependencias en la app: solo el SDK de Android y la librería estándar de Kotlin (que R8 recorta).
+// Las de abajo se usan solo en las pruebas unitarias y no van en la APK.
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517") // el org.json de Android no funciona en las pruebas de PC
 }

@@ -8,6 +8,7 @@ import android.util.LruCache
 import android.widget.ImageView
 import java.io.File
 import java.io.FileOutputStream
+import java.util.TimeZone
 
 /** Compresión y lectura de fotos sin librerías externas. */
 object Imagenes {
@@ -15,16 +16,19 @@ object Imagenes {
     const val LADO_FOTO = 1600
     const val LADO_MINI = 360
 
-    class Resultado(val ok: Boolean, val exifLat: Double?, val exifLon: Double?)
+    /** [gps] y [sacada] son horas de época: la del GPS de la foto y la del disparo. Null si la cámara no las grabó. */
+    class Resultado(val ok: Boolean, val lat: Double?, val lon: Double?, val gps: Long?, val sacada: Long?)
 
     /**
      * Toma la foto que dejó la app de cámara (a veces de 5–12 MB), la endereza según EXIF,
      * la achica a [LADO_FOTO] y la recomprime a JPEG 80. También genera la miniatura.
-     * Si la cámara grabó GPS en el EXIF, lo devuelve como respaldo de ubicación.
+     * Devuelve también la ubicación y las horas que haya grabado la cámara en el EXIF (al recomprimir se pierden).
      */
     fun procesar(foto: File, mini: File): Resultado {
         var lat: Double? = null
         var lon: Double? = null
+        var gps: Long? = null
+        var sacada: Long? = null
         var orientacion = ExifInterface.ORIENTATION_NORMAL
         try {
             val exif = ExifInterface(foto.path)
@@ -33,15 +37,21 @@ object Imagenes {
             if (exif.getLatLong(ll) && !(ll[0] == 0f && ll[1] == 0f)) {
                 lat = ll[0].toDouble(); lon = ll[1].toDouble()
             }
+            gps = FechasExif.gps(
+                exif.getAttribute(ExifInterface.TAG_GPS_DATESTAMP), exif.getAttribute(ExifInterface.TAG_GPS_TIMESTAMP)
+            )
+            sacada = FechasExif.local(
+                exif.getAttribute("DateTimeOriginal"), exif.getAttribute("OffsetTimeOriginal"), TimeZone.getDefault()
+            )
         } catch (e: Exception) {
         }
 
-        val original = decodificar(foto, LADO_FOTO) ?: return Resultado(false, lat, lon)
+        val original = decodificar(foto, LADO_FOTO) ?: return Resultado(false, lat, lon, gps, sacada)
         val derecha = rotar(original, orientacion)
         val grande = escalar(derecha, LADO_FOTO)
-        if (!guardarJpeg(grande, foto, 80)) return Resultado(false, lat, lon)
+        if (!guardarJpeg(grande, foto, 80)) return Resultado(false, lat, lon, gps, sacada)
         guardarJpeg(escalar(grande, LADO_MINI), mini, 75)
-        return Resultado(true, lat, lon)
+        return Resultado(true, lat, lon, gps, sacada)
     }
 
     /** Decodifica con inSampleSize para no cargar la foto entera en memoria. */
