@@ -103,7 +103,7 @@ class Ubicador(ctx: Context) {
     }
 }
 
-/** Direcciones ↔ coordenadas con android.location.Geocoder (lo resuelve el sistema, sin permiso de Internet). */
+/** Direcciones ↔ coordenadas con android.location.Geocoder (lo resuelve el sistema). */
 object Direcciones {
     /** [cb] se llama en el hilo principal con la dirección, o null si no hay servicio o red. */
     fun buscar(ctx: Context, lat: Double, lon: Double, cb: (String?) -> Unit) {

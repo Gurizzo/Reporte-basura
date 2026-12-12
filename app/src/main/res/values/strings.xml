@@ -31,7 +31,9 @@
     <string name="acerca">Acerca de</string>
     <string name="autor">Autor: Gurizzo</string>
     <string name="tus_datos">Tus datos</string>
-    <string name="nota_datos">Las fotos y sus ubicaciones quedan guardadas solo en el teléfono hasta que las mandás por WhatsApp, y se borran solas a los 2 días. Para pasar de coordenadas a dirección y al revés, la app usa el buscador del teléfono (en la mayoría, el de Google), que recibe esas coordenadas o la dirección que escribas.</string>
+    <string name="nota_datos">Las fotos y sus ubicaciones quedan guardadas solo en el teléfono hasta que las mandás por WhatsApp, y se borran solas a los 2 días. Para pasar de coordenadas a dirección y al revés, la app usa el buscador del teléfono (en la mayoría, el de Google), que recibe esas coordenadas o la dirección que escribas.\n\nUna vez por día, la app consulta en GitHub si hay una versión nueva: no manda datos tuyos ni de la app, aunque GitHub ve tu dirección IP, como cualquier página web. Nunca descarga ni instala nada sola.</string>
+    <string name="ahora_no">Ahora no</string>
+    <string name="ver_descarga">Ver descarga</string>
     <string name="ver_repo">Código en GitHub</string>
     <string name="ver_portfolio">Portfolio del autor</string>
 </resources>
