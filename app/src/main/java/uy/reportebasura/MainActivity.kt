@@ -43,8 +43,8 @@ class MainActivity : Activity() {
     private var cola = ArrayList<String>()
     private var colaTotal = 0
 
-    /** Foto recién sacada que espera el GPS. [captura] y [limite] son del reloj monótono, que sigue con el teléfono suspendido. */
-    private class Espera(val id: String, val exif: UbicacionExif?, val captura: Long, val limite: Long)
+    /** Foto recién sacada que espera el GPS. La captura y [limite] son del reloj monótono, que sigue con el teléfono suspendido. */
+    private class Espera(val id: String, val exif: UbicacionExif?, val captura: Captura, val limite: Long)
 
     private var espera: Espera? = null
     private val finEspera = Runnable { terminarEsperaGps() }
@@ -326,7 +326,7 @@ class MainActivity : Activity() {
      * Asigna la ubicación a la foto: GPS del momento de la captura; si no, la que grabó la cámara con
      * esa misma hora; si no, espera el GPS. El criterio está en [EleccionUbicacion].
      */
-    private fun ubicar(id: String, foto: Imagenes.Resultado, sacada: Long) {
+    private fun ubicar(id: String, foto: Imagenes.Resultado, sacada: Captura) {
         Simulacion.ubicacion()?.let { (lat, lon) -> fijar(id, Eleccion(lat, lon, 5f, false)); return }
         if (espera != null) { // otra foto seguía esperando
             terminarEsperaGps(); ubicador.iniciar()
@@ -334,7 +334,7 @@ class MainActivity : Activity() {
         // De hora de época a reloj monótono, que es el que traen las posiciones y no cambia si se ajusta la hora.
         val ahora = SystemClock.elapsedRealtime()
         val aMonotono = ahora - System.currentTimeMillis()
-        val captura = sacada + aMonotono
+        val captura = Captura(sacada.momento + aMonotono, sacada.confiable)
         val exif = if (foto.lat != null && foto.lon != null)
             UbicacionExif(foto.lat, foto.lon, foto.gps?.plus(aMonotono)) else null
 

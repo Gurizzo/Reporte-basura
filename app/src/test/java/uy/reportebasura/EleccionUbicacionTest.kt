@@ -12,13 +12,14 @@ import java.util.TimeZone
 class EleccionUbicacionTest {
     private val latA = -34.10
     private val latB = -34.20
-    private val captura = 1_000_000L
-    private val limite = captura + 3_000 + EleccionUbicacion.ESPERA_MS
+    private val momento = 1_000_000L
+    private val captura = Captura(momento, true)
+    private val limite = momento + 3_000 + EleccionUbicacion.ESPERA_MS
 
     private fun pos(lat: Double, segundos: Int, precision: Float? = 10f) =
-        Posicion(lat, -56.0, precision, captura + segundos * 1000L)
+        Posicion(lat, -56.0, precision, momento + segundos * 1000L)
 
-    private fun exif(lat: Double, segundos: Int?) = UbicacionExif(lat, -56.0, segundos?.let { captura + it * 1000L })
+    private fun exif(lat: Double, segundos: Int?) = UbicacionExif(lat, -56.0, segundos?.let { momento + it * 1000L })
 
     // ---------- El caso del reporte: segunda foto con la ubicación de la primera ----------
 
@@ -68,7 +69,7 @@ class EleccionUbicacionTest {
         val sinGps = EleccionUbicacion.alAgotarse(emptyList(), exif(latA, null), captura, limite)!!
         assertEquals(latA, sinGps.lat, 0.0)
         assertTrue(sinGps.revisar)
-        val conGps = EleccionUbicacion.alAgotarse(listOf(pos(latB, 20)), exif(latA, null), captura, limite)!!
+        val conGps = EleccionUbicacion.alAgotarse(listOf(pos(latB, 12)), exif(latA, null), captura, limite)!!
         assertEquals(latB, conGps.lat, 0.0)
         assertFalse(conGps.revisar)
     }
@@ -82,7 +83,7 @@ class EleccionUbicacionTest {
 
     @Test fun siSeTardoEnConfirmarLaFotoLaPosicionQuedaMarcada() {
         // Dos minutos en la pantalla de confirmar de la cámara: el GPS es de ahora, no de la foto.
-        val limiteTardio = captura + 120_000 + EleccionUbicacion.ESPERA_MS
+        val limiteTardio = momento + 120_000 + EleccionUbicacion.ESPERA_MS
         assertTrue(EleccionUbicacion.enEspera(listOf(pos(latB, 125)), captura, limiteTardio)!!.revisar)
     }
 
@@ -123,10 +124,35 @@ class EleccionUbicacionTest {
         assertNull(FechasExif.local("", null, montevideo))
     }
 
+    private fun verificar(esperado: Long, confiable: Boolean, c: Captura) {
+        assertEquals(esperado, c.momento)
+        assertEquals(confiable, c.confiable)
+    }
+
     @Test fun momentoDeLaCaptura() {
-        assertEquals(5_000L, FechasExif.captura(5_000L, 4_000L, 60_000L))
-        assertEquals("sin hora", 60_000L, FechasExif.captura(null, 4_000L, 60_000L))
-        assertEquals("hora de otra zona", 60_000L, FechasExif.captura(10_800_000L, 4_000L, 60_000L))
-        assertEquals("nunca después de volver", 60_000L, FechasExif.captura(61_000L, 4_000L, 60_000L))
+        verificar(5_000L, true, FechasExif.captura(5_000L, 4_000L, 60_000L))
+        verificar(60_000L, true, FechasExif.captura(61_000L, 4_000L, 60_000L)) // nunca después de volver
+        verificar(60_000L, false, FechasExif.captura(null, 4_000L, 60_000L)) // sin hora
+        verificar(60_000L, false, FechasExif.captura(10_800_000L, 4_000L, 60_000L)) // hora de otra zona
+        verificar(19_000L, true, FechasExif.captura(null, 4_000L, 19_000L)) // sin hora, pero fue rápido
+        verificar(1_000L, false, FechasExif.captura(null, 4_000L, 1_000L)) // se cambió la hora del teléfono
+    }
+
+    // ---------- Observaciones de la auditoría ----------
+
+    @Test fun siNoSeSabeCuandoFueLaFotoElGpsQuedaMarcado() {
+        // Cámara abierta un rato y sin hora en el EXIF: "ahora" puede ser a la vuelta de la esquina.
+        val dudosa = Captura(momento, false)
+        assertTrue(EleccionUbicacion.inmediata(listOf(pos(latB, 0)), null, dudosa)!!.revisar)
+        assertTrue(EleccionUbicacion.enEspera(listOf(pos(latB, 3)), dudosa, limite)!!.revisar)
+        val conExif = EleccionUbicacion.inmediata(listOf(pos(latB, 0)), exif(latA, -4), dudosa)!!
+        assertEquals("el EXIF con hora es más confiable", latA, conExif.lat, 0.0)
+        assertFalse(conExif.revisar)
+    }
+
+    @Test fun laPosicionQueLlegaPasadoElMargenQuedaMarcada() {
+        assertFalse(EleccionUbicacion.enEspera(listOf(pos(latB, 15)), captura, limite)!!.revisar)
+        assertTrue(EleccionUbicacion.enEspera(listOf(pos(latB, 16)), captura, limite)!!.revisar)
+        assertTrue(EleccionUbicacion.alAgotarse(listOf(pos(latB, 27)), null, captura, limite)!!.revisar)
     }
 }

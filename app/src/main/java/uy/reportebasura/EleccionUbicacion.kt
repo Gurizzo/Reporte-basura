@@ -11,6 +11,9 @@ class Posicion(val lat: Double, val lon: Double, val precision: Float?, val mome
 /** Coordenadas grabadas por la cámara en la foto. [momento] (mismo reloj que [Posicion]) es null si no trae hora. */
 class UbicacionExif(val lat: Double, val lon: Double, val momento: Long?)
 
+/** Momento de la foto. [confiable] es false si solo se sabe que fue mientras la cámara estuvo abierta un buen rato. */
+class Captura(val momento: Long, val confiable: Boolean)
+
 /** Ubicación elegida para una foto. [revisar]: puede no ser exacta, hay que avisarle al usuario. */
 class Eleccion(val lat: Double, val lon: Double, val precision: Float?, val revisar: Boolean)
 
@@ -29,36 +32,41 @@ object EleccionUbicacion {
     /** Cuánto se espera el GPS al volver de la cámara. */
     const val ESPERA_MS = 25_000L
 
-    /** Una posición posterior a esto se usa, pero marcada para revisar: el usuario ya pudo haberse ido. */
-    const val POSTERIOR_CONFIABLE_MS = MARGEN_MS + ESPERA_MS
-
     /** Error máximo (metros) para confiar en la posición: más que eso puede dar otra cuadra. */
     const val PRECISION_BUENA_M = 50f
 
     private const val METROS_POR_SEGUNDO = 1.5
 
-    /** Apenas vuelve la cámara: GPS del momento de la foto o, si no, EXIF con la hora de la foto. Null: hay que esperar. */
-    fun inmediata(posiciones: List<Posicion>, exif: UbicacionExif?, captura: Long): Eleccion? =
-        mejor(posiciones.filter { esPrecisa(it) }, captura, captura + MARGEN_MS)?.let { elegir(it, captura) }
-            ?: exif?.takeIf { it.momento != null && it.momento in captura - MARGEN_MS..captura + MARGEN_MS }
-                ?.let { Eleccion(it.lat, it.lon, null, false) }
+    /**
+     * Apenas vuelve la cámara: GPS del momento de la foto o, si no, EXIF con la hora de la foto. Null: hay que esperar.
+     * El EXIF sirve aunque la hora de la captura no sea confiable: su GPS es anterior al disparo, así que si está
+     * a menos de [MARGEN_MS] de la vuelta de la cámara, también lo está de la foto.
+     */
+    fun inmediata(posiciones: List<Posicion>, exif: UbicacionExif?, captura: Captura): Eleccion? {
+        val momento = captura.momento
+        val gps = mejor(posiciones.filter { esPrecisa(it) }, momento, momento + MARGEN_MS)?.let { elegir(it, captura) }
+        if (gps != null && !gps.revisar) return gps
+        return exif?.takeIf { it.momento != null && it.momento in momento - MARGEN_MS..momento + MARGEN_MS }
+            ?.let { Eleccion(it.lat, it.lon, null, false) } ?: gps
+    }
 
     /** Mientras se espera: la primera posición precisa que llegue antes de [limite]. */
-    fun enEspera(posiciones: List<Posicion>, captura: Long, limite: Long): Eleccion? =
-        mejor(posiciones.filter { esPrecisa(it) }, captura, limite)?.let { elegir(it, captura) }
+    fun enEspera(posiciones: List<Posicion>, captura: Captura, limite: Long): Eleccion? =
+        mejor(posiciones.filter { esPrecisa(it) }, captura.momento, limite)?.let { elegir(it, captura) }
 
     /** Se agotó la espera: lo que haya, marcado para revisar si no es confiable. Null: queda sin ubicación. */
-    fun alAgotarse(posiciones: List<Posicion>, exif: UbicacionExif?, captura: Long, limite: Long): Eleccion? =
+    fun alAgotarse(posiciones: List<Posicion>, exif: UbicacionExif?, captura: Captura, limite: Long): Eleccion? =
         inmediata(posiciones, exif, captura)
             ?: enEspera(posiciones, captura, limite)
-            ?: mejor(posiciones, captura, limite)?.let { elegir(it, captura) }
+            ?: mejor(posiciones, captura.momento, limite)?.let { elegir(it, captura) }
             // Con hora distinta a la de la foto es una posición vieja de la cámara: no se usa.
             ?: exif?.takeIf { it.momento == null }?.let { Eleccion(it.lat, it.lon, null, true) }
 
     private fun esPrecisa(p: Posicion) = p.precision == null || p.precision <= PRECISION_BUENA_M
 
-    private fun elegir(p: Posicion, captura: Long) =
-        Eleccion(p.lat, p.lon, p.precision, !esPrecisa(p) || p.momento > captura + POSTERIOR_CONFIABLE_MS)
+    /** Se marca si es imprecisa, si llegó cuando el usuario ya pudo haberse ido o si no se sabe cuándo fue la foto. */
+    private fun elegir(p: Posicion, captura: Captura) =
+        Eleccion(p.lat, p.lon, p.precision, !esPrecisa(p) || !captura.confiable || p.momento > captura.momento + MARGEN_MS)
 
     /** La de menor error esperado: el del GPS más lo que se pudo caminar entre la posición y la foto. */
     private fun mejor(posiciones: List<Posicion>, captura: Long, hasta: Long): Posicion? =
@@ -96,10 +104,12 @@ object FechasExif {
 
     /**
      * Momento en que se sacó la foto. La hora del EXIF vale si cae mientras la cámara estuvo abierta;
-     * si no hay o no cierra, se usa el momento en que volvió la cámara.
+     * si no hay o no cierra, se usa el momento en que volvió la cámara, que solo es confiable si estuvo
+     * abierta menos que el margen: en más tiempo el usuario pudo sacar la foto y seguir caminando.
      */
-    fun captura(exif: Long?, abierta: Long, volvio: Long): Long =
-        if (exif != null && exif in abierta - TOLERANCIA_MS..volvio + TOLERANCIA_MS) minOf(exif, volvio) else volvio
+    fun captura(exif: Long?, abierta: Long, volvio: Long): Captura =
+        if (exif != null && exif in abierta - TOLERANCIA_MS..volvio + TOLERANCIA_MS) Captura(minOf(exif, volvio), true)
+        else Captura(volvio, volvio - abierta in 0..EleccionUbicacion.MARGEN_MS)
 
     private fun leer(texto: String, zona: TimeZone): Long? {
         val formato = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply { timeZone = zona; isLenient = false }

@@ -89,6 +89,38 @@ class DireccionManualTest {
         assertTrue(r.tieneCoordenadas())
     }
 
+    @Test fun borrarLaDireccionManualVuelveALaUbicacionDeLaFoto() {
+        val r = reporte()
+        r.corregirDireccion("Calle Ejemplo 1234")
+        r.coordenadasDeDireccion("Calle Ejemplo 1234", -34.2, -56.2)
+        assertFalse(r.corregirDireccion(" "))
+        assertNull(r.direccion)
+        assertFalse(r.direccionManual)
+        assertEquals(-34.1, r.lat!!, 0.0)
+        assertEquals(-56.1, r.lon!!, 0.0)
+        assertTrue(r.revisar)
+        assertFalse("respuesta atrasada", r.coordenadasDeDireccion("Calle Ejemplo 1234", -34.2, -56.2))
+        assertTrue(r.direccionDeCoordenadas(-34.1, -56.1, null, "Calle Vieja 10"))
+        assertTrue("sigue para revisar", r.revisar)
+    }
+
+    @Test fun borrarLaDireccionManualDeUnaFotoSinUbicacionLaDejaSinUbicacion() {
+        val r = Reporte("R1", 1L)
+        r.corregirDireccion("Calle Ejemplo 1234")
+        r.coordenadasDeDireccion("Calle Ejemplo 1234", -34.2, -56.2)
+        r.corregirDireccion("")
+        assertTrue(r.sinUbicacion())
+        assertFalse(r.revisar)
+        assertNull(EnlaceMapa.web(r))
+    }
+
+    @Test fun borrarLaDireccionAutomaticaNoTocaLasCoordenadas() {
+        val r = Reporte("R1", 1L, -34.1, -56.1, 8f, "Calle Vieja 10")
+        r.corregirDireccion("")
+        assertEquals(-34.1, r.lat!!, 0.0)
+        assertFalse(r.revisar)
+    }
+
     @Test fun laPosicionOriginalSeConservaEntreCorrecciones() {
         val r = reporte()
         r.corregirDireccion("Calle Ejemplo 1234")
@@ -116,15 +148,77 @@ class DireccionManualTest {
         assertEquals(-34.1, BusquedaDireccion.elegir("Calle Ejemplo 1234", listOf(candidata(-34.1)), null, null)!!.lat, 0.0)
     }
 
+    /** Resultado de buscar [texto] cuando el geocodificador devuelve solo [c]. */
+    private fun acepta(texto: String, c: Candidata) = BusquedaDireccion.elegir(texto, listOf(c), -34.1, -56.1) != null
+
+    private fun puerta(calle: String, numero: String? = "1234") = candidata(-34.1, calle = calle, numero = numero)
+
+    private fun lugar(nombre: String, calle: String? = null) = candidata(-34.1, calle = calle, numero = null, nombre = nombre)
+
     @Test fun exigeElNumeroYLaCallePedidos() {
-        fun elegir(t: String, c: Candidata) = BusquedaDireccion.elegir(t, listOf(c), -34.1, -56.1)
-        assertNull("sin número: es el medio de la calle", elegir("Ejemplo 1234", candidata(-34.1, numero = null)))
-        assertNull("otro número", elegir("Ejemplo 1234, Barrio", candidata(-34.1, numero = "12")))
-        assertNull("otra calle", elegir("Ejemplo 1234", candidata(-34.1, calle = "Avenida Distinta")))
-        assertNull("solo la ciudad", elegir("Ejemplo 1234", candidata(-34.1, calle = null, numero = null)))
-        assertEquals(-34.1, elegir("ejémplo 1234", candidata(-34.1))!!.lat, 0.0)
-        assertEquals(-34.1, elegir("Ejemplo y Prueba", candidata(-34.1, calle = null, numero = null, nombre = "Ejemplo & Prueba"))!!.lat, 0.0)
-        assertEquals(-34.1, elegir("3 de Ejemplo", candidata(-34.1, calle = "3 de Ejemplo", numero = null))!!.lat, 0.0)
+        assertFalse("sin número: es el medio de la calle", acepta("Ejemplo 1234", puerta("Ejemplo", null)))
+        assertFalse("otro número", acepta("Ejemplo 1234, Barrio", puerta("Ejemplo", "12")))
+        assertFalse("otra calle", acepta("Ejemplo 1234", puerta("Avenida Distinta")))
+        assertFalse("solo la ciudad", acepta("Ejemplo 1234", candidata(-34.1, calle = null, numero = null)))
+        assertFalse("otro número, con la ciudad sin coma", acepta("Ejemplo 1234 Ciudad", puerta("Ejemplo", null)))
+        assertTrue(acepta("ejémplo 1234", puerta("Calle Ejemplo")))
+        assertTrue(acepta("Ejemplo 1234 Ciudad", puerta("Ejemplo")))
+        assertTrue(acepta("Ejemplo 1234 apto 5, Barrio", puerta("Ejemplo")))
+        assertTrue(acepta("3 de Ejemplo 1234", puerta("Avenida 3 de Ejemplo")))
+        assertFalse(acepta("3 de Ejemplo 1234", puerta("Avenida 4 de Ejemplo")))
+    }
+
+    @Test fun exigeTodasLasPalabrasDeLaCalle() {
+        assertFalse(acepta("Jose Ejemplo Uno 3000", puerta("José Otra Persona", "3000")))
+        assertFalse(acepta("Ana Ejemplo 1234", puerta("José Ejemplo")))
+        assertTrue(acepta("Jose Ejemplo Uno 3000", puerta("José Ejemplo Uno", "3000")))
+        assertTrue("se escribió solo el apellido", acepta("Ejemplo 1234", puerta("José Ejemplo")))
+    }
+
+    @Test fun losNombresCortosTambienCuentan() {
+        assertFalse(acepta("Yi 1234", puerta("Ejemplo")))
+        assertTrue(acepta("Yi 1234", puerta("Yi")))
+        assertFalse(acepta("Uruguay 1234", puerta("Ejemplo")))
+        assertTrue(acepta("Uruguay 1234", puerta("Uruguay")))
+        assertFalse("no hay nada para comparar", acepta("Calle 1234", puerta("Ejemplo")))
+        assertFalse("no hay nada para comparar", acepta("Av. Gral. 1234", puerta("Avenida General Ejemplo")))
+    }
+
+    @Test fun aceptaAbreviaturasPeroNoOtroTipoOTitulo() {
+        assertTrue(acepta("Av. Gral. Ejemplo 1234", puerta("Avenida General Ejemplo")))
+        assertTrue(acepta("Avda Ejemplo 1234", puerta("Ejemplo")))
+        assertTrue(acepta("Ejemplo 1234", puerta("Avenida Doctor Ejemplo")))
+        assertTrue(acepta("Dr. J. Ejemplo 1234", puerta("Doctor José Ejemplo")))
+        assertTrue(acepta("Sta. Ejemplo 1234", puerta("Santa Ejemplo")))
+        assertFalse(acepta("Gral. Ejemplo 1234", puerta("Doctor Ejemplo")))
+        assertFalse(acepta("Camino Ejemplo 1234", puerta("Avenida Ejemplo")))
+    }
+
+    @Test fun laEsquinaExigeLasDosCalles() {
+        for (t in listOf("Ejemplo esquina Prueba", "Ejemplo esq. Prueba", "Ejemplo y Prueba", "Prueba & Ejemplo, Barrio", "Ejemplo casi Prueba")) {
+            assertTrue(t, acepta(t, lugar("Ejemplo & Prueba", "Ejemplo")))
+            assertTrue(t, acepta(t, lugar("Ejemplo y José Prueba")))
+            assertFalse(t, acepta(t, lugar("Ejemplo", "Ejemplo")))
+            assertFalse(t, acepta(t, puerta("Ejemplo", null)))
+            assertFalse(t, acepta(t, lugar("Ejemplo & Otra", "Ejemplo")))
+        }
+        assertTrue("con número, la «y» es del nombre", acepta("Ejemplo y Prueba 1234", puerta("Avenida Ejemplo y Prueba")))
+        assertFalse("es una sola calle", acepta("Ejemplo y Prueba", puerta("Ejemplo y Prueba", null)))
+    }
+
+    @Test fun sinNumeroNiEsquinaSoloValeUnLugarConNombre() {
+        assertFalse(acepta("Ejemplo", lugar("Ejemplo", "Calle Ejemplo")))
+        assertFalse(acepta("3 de Ejemplo", puerta("3 de Ejemplo", null)))
+        assertTrue(acepta("Plaza Ejemplo", lugar("Plaza Ejemplo", "Otra Calle")))
+        assertFalse(acepta("Plaza Ejemplo", lugar("Ejemplo")))
+    }
+
+    @Test fun entreCallesDistintasConElMismoApellidoNoAdivina() {
+        fun elegir(vararg calles: String) = BusquedaDireccion.elegir(
+            "Ejemplo 1234", calles.mapIndexed { i, c -> candidata(-34.1 - i * 0.01, calle = c) }, -34.1, -56.1
+        )
+        assertNull(elegir("José Ejemplo", "Ana Ejemplo"))
+        assertEquals("la de nombre exacto", -34.11, elegir("José Ejemplo", "Ejemplo")!!.lat, 1e-9)
     }
 
     // ---------- reportes.json ----------

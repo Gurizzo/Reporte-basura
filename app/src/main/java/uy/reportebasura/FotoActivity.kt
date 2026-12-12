@@ -167,6 +167,7 @@ class FotoActivity : Activity() {
         Repo.actualizar(id) { buscar = it.corregirDireccion(texto) }
         mostrar()
         val r = Repo.get(id) ?: return
+        if (r.direccion.isNullOrBlank() && r.tieneCoordenadas()) return buscarDireccion()
         if (!buscar) return
         Direcciones.ubicar(this, texto, r.latFoto, r.lonFoto) { c ->
             if (c != null) Repo.actualizar(id) { it.coordenadasDeDireccion(texto, c.first, c.second) }

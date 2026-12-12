@@ -56,7 +56,13 @@ class Reporte(
      */
     fun corregirDireccion(texto: String): Boolean {
         val nueva = texto.trim()
-        if (nueva.isEmpty()) { // borrarla vuelve a la dirección automática, si hay coordenadas
+        if (nueva.isEmpty()) {
+            // Borrarla vuelve a la ubicación de la foto: las coordenadas actuales eran de la dirección escrita.
+            if (direccionManual || latFoto != null) {
+                lat = latFoto; lon = lonFoto; precision = null
+                latFoto = null; lonFoto = null
+                revisar = tieneCoordenadas() // si la había corregido, por algo era
+            }
             direccion = null; direccionManual = false
             return false
         }
