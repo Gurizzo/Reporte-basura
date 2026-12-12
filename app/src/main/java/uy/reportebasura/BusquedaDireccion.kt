@@ -12,6 +12,8 @@ class Candidata(
     val numero: String?,
     /** Nombre del lugar (p. ej. una esquina o una plaza). Null si el resultado es solo un barrio, ciudad o país. */
     val nombre: String?,
+    /** Ciudad y departamento. */
+    val zonas: List<String> = emptyList(),
 )
 
 /**
@@ -19,8 +21,11 @@ class Candidata(
  * busca entonces el texto, que es preferible a marcar un punto equivocado.
  */
 object BusquedaDireccion {
-    /** Alcanza para toda el área de Montevideo y deja afuera calles con el mismo nombre de otras ciudades. */
-    const val RADIO_M = 30_000.0
+    /**
+     * Alcanza para corregir una foto que quedó con la ubicación de otra del mismo recorrido. Más lejos empiezan
+     * las calles con el mismo nombre de otras ciudades (en el área de Montevideo, a menos de 20 km).
+     */
+    const val RADIO_M = 10_000.0
 
     /** Palabras que no distinguen una calle de otra. */
     private val VACIAS = setOf("calle", "de", "del", "la", "las", "los", "el", "y", "e")
@@ -51,7 +56,8 @@ object BusquedaDireccion {
         if (exactas.mapTo(HashSet()) { it.second.lugar }.size != 1) return null
         val elegibles = exactas.map { it.first }
         if (refLat != null && refLon != null) return elegibles.minByOrNull { distancia(refLat, refLon, it.lat, it.lon) }
-        // Sin posición de referencia, si hay homónimas lejos entre sí no se puede saber cuál es.
+        // Sin posición de referencia la ciudad tiene que estar escrita: hay calles con el mismo nombre en todo el país.
+        if (!elegibles.all { nombraLaZona(texto, it) }) return null
         val primera = elegibles.first()
         return primera.takeIf { p -> elegibles.all { distancia(p.lat, p.lon, it.lat, it.lon) <= RADIO_M } }
     }
@@ -114,6 +120,16 @@ object BusquedaDireccion {
 
     private fun clase(t: String, abreviaturas: Map<String, String>): Set<String> =
         fichas(t).mapNotNullTo(HashSet()) { abreviaturas[it] }
+
+    /** La ciudad o el departamento del resultado aparece después de la calle: tras la coma o tras el número. */
+    private fun nombraLaZona(texto: String, c: Candidata): Boolean {
+        val calle = limpiar(texto.substringBefore(','))
+        val resto = fichas(limpiar(texto.substringAfter(',', "")) + " " + (puerta(calle)?.let { calle.substring(it.range.last + 1) } ?: "")).toSet()
+        return c.zonas.any { z ->
+            val palabras = fichas(limpiar(z)).filter { it !in VACIAS && it != "departamento" }.toList()
+            palabras.isNotEmpty() && palabras.all { it in resto }
+        }
+    }
 
     /** Minúsculas y sin tildes. */
     private fun limpiar(t: String) =

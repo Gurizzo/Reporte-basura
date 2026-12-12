@@ -13,8 +13,8 @@ class DireccionManualTest {
 
     private fun candidata(
         lat: Double, lon: Double = -56.1, numero: String? = "1234", calle: String? = "Calle Ejemplo",
-        pais: String? = "UY", nombre: String? = null,
-    ) = Candidata(lat, lon, pais, calle, numero, nombre)
+        pais: String? = "UY", nombre: String? = null, zonas: List<String> = listOf("Villa Ejemplo", "Departamento de Prueba"),
+    ) = Candidata(lat, lon, pais, calle, numero, nombre, zonas)
 
     // ---------- Enlace ----------
 
@@ -143,9 +143,20 @@ class DireccionManualTest {
         assertNull(BusquedaDireccion.elegir("Calle Ejemplo 1234", listOf(candidata(-34.1, pais = null)), null, null))
     }
 
-    @Test fun sinReferenciaYConHomonimasNoAdivina() {
-        assertNull(BusquedaDireccion.elegir("Calle Ejemplo 1234", listOf(candidata(-34.1), candidata(-32.0)), null, null))
-        assertEquals(-34.1, BusquedaDireccion.elegir("Calle Ejemplo 1234", listOf(candidata(-34.1)), null, null)!!.lat, 0.0)
+    @Test fun descartaLaMismaCalleDeUnaCiudadVecina() {
+        val vecina = candidata(-34.1, -56.31) // a unos 19 km
+        assertNull(BusquedaDireccion.elegir("Calle Ejemplo 1234", listOf(vecina), -34.1, -56.1))
+    }
+
+    @Test fun sinReferenciaLaCiudadTieneQueEstarEscrita() {
+        fun elegir(t: String, vararg c: Candidata) = BusquedaDireccion.elegir(t, c.toList(), null, null)
+        assertNull(elegir("Calle Ejemplo 1234", candidata(-34.1)))
+        assertNull(elegir("Calle Ejemplo 1234, Otra Ciudad", candidata(-34.1)))
+        assertNull("la calle no cuenta como ciudad", elegir("Villa Ejemplo 1234", candidata(-34.1, calle = "Villa Ejemplo")))
+        assertEquals(-34.1, elegir("Calle Ejemplo 1234, Villa Ejemplo", candidata(-34.1))!!.lat, 0.0)
+        assertEquals(-34.1, elegir("Calle Ejemplo 1234 villa ejemplo", candidata(-34.1))!!.lat, 0.0)
+        assertEquals(-34.1, elegir("Calle Ejemplo 1234, Barrio, Prueba", candidata(-34.1))!!.lat, 0.0)
+        assertNull("homónimas lejos entre sí", elegir("Calle Ejemplo 1234, Prueba", candidata(-34.1), candidata(-32.0)))
     }
 
     /** Resultado de buscar [texto] cuando el geocodificador devuelve solo [c]. */

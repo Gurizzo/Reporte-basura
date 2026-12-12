@@ -2,4 +2,5 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@+id/enviar_pendientes" android:title="@string/enviar_pendientes" android:showAsAction="never" />
     <item android:id="@+id/ajustes" android:title="@string/ajustes" android:showAsAction="never" />
+    <item android:id="@+id/acerca" android:title="@string/acerca" android:showAsAction="never" />
 </menu>

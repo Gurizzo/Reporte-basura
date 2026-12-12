@@ -121,6 +121,16 @@ class FotoActivity : Activity() {
             startActivity(Intent(this, AjustesActivity::class.java))
             return
         }
+        val aviso = ControlEnvio.aviso(listOf(r)) ?: return abrirWhatsApp(r)
+        AlertDialog.Builder(this)
+            .setMessage("⚠ " + aviso.texto)
+            .setPositiveButton("Enviar igual") { _, _ -> abrirWhatsApp(r) }
+            .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Revisar") { _, _ -> editarDireccion() }
+            .show()
+    }
+
+    private fun abrirWhatsApp(r: Reporte) {
         try {
             startActivityForResult(WhatsApp.intent(this, r), REQ_ENVIO)
         } catch (e: ActivityNotFoundException) {

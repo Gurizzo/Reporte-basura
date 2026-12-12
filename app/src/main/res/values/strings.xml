@@ -28,4 +28,10 @@
     <string name="guardar">Guardar</string>
     <string name="nota_retencion">Las fotos se borran solas 2 días después de sacarlas (enviadas o pendientes), para no acumular fotos con ubicación en el teléfono.</string>
     <string name="nota_whatsapp">WhatsApp no tiene una forma oficial de mandar una foto directo a un número. La app abre WhatsApp con la foto y el texto e indica el número; en la mayoría de las versiones abre ese chat directamente. Si WhatsApp te muestra la lista de contactos, elegí el chat a mano (conviene tener el número agendado).</string>
+    <string name="acerca">Acerca de</string>
+    <string name="autor">Autor: Gurizzo</string>
+    <string name="tus_datos">Tus datos</string>
+    <string name="nota_datos">Las fotos y sus ubicaciones quedan guardadas solo en el teléfono hasta que las mandás por WhatsApp, y se borran solas a los 2 días. Para pasar de coordenadas a dirección y al revés, la app usa el buscador del teléfono (en la mayoría, el de Google), que recibe esas coordenadas o la dirección que escribas.</string>
+    <string name="ver_repo">Código en GitHub</string>
+    <string name="ver_portfolio">Portfolio del autor</string>
 </resources>

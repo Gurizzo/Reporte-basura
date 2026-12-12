@@ -151,12 +151,12 @@ object Direcciones {
             val c = BusquedaDireccion.elegir(texto, lista.map { candidata(it) }, refLat, refLon)
             Hilos.principal.post { cb(c?.let { it.lat to it.lon }) }
         }
-        // Recuadro de búsqueda: unos 30 km alrededor de la foto o, si no se sabe dónde fue, todo Uruguay.
+        // Recuadro de búsqueda: unos 10 km alrededor de la foto o, si no se sabe dónde fue, todo Uruguay.
         val conRef = refLat != null && refLon != null
-        val sur = if (conRef) refLat!! - 0.27 else -35.1
-        val norte = if (conRef) refLat!! + 0.27 else -30.0
-        val oeste = if (conRef) refLon!! - 0.33 else -58.5
-        val este = if (conRef) refLon!! + 0.33 else -53.0
+        val sur = if (conRef) refLat!! - 0.09 else -35.1
+        val norte = if (conRef) refLat!! + 0.09 else -30.0
+        val oeste = if (conRef) refLon!! - 0.11 else -58.5
+        val este = if (conRef) refLon!! + 0.11 else -53.0
         val g = Geocoder(ctx.applicationContext, Locale.forLanguageTag("es-UY"))
         if (Build.VERSION.SDK_INT >= 33) {
             g.getFromLocationName(texto, MAX_CANDIDATAS, sur, oeste, norte, este, object : Geocoder.GeocodeListener {
@@ -184,6 +184,7 @@ object Direcciones {
         return Candidata(
             a.latitude, a.longitude, a.countryCode, a.thoroughfare, a.subThoroughfare,
             a.featureName?.takeIf { it.isNotBlank() && it !in zonas },
+            listOfNotNull(a.locality, a.adminArea),
         )
     }
 

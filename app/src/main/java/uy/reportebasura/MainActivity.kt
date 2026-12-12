@@ -122,14 +122,11 @@ class MainActivity : Activity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.ajustes -> startActivity(Intent(this, AjustesActivity::class.java))
+            R.id.acerca -> startActivity(Intent(this, AcercaActivity::class.java))
             R.id.enviar_pendientes -> {
                 val pendientes = Repo.todos().filter { !it.enviado }.map { it.id }
                 if (pendientes.isEmpty()) toast("No hay fotos pendientes de reportar")
-                else AlertDialog.Builder(this)
-                    .setMessage("Se van a enviar ${pendientes.size} foto(s) por WhatsApp, una por una, cada una con su dirección.")
-                    .setPositiveButton("Enviar") { _, _ -> enviar(pendientes) }
-                    .setNegativeButton("Cancelar", null)
-                    .show()
+                else enviar(pendientes, "Se van a enviar ${pendientes.size} foto(s) por WhatsApp, una por una, cada una con su dirección.")
             }
             else -> return super.onOptionsItemSelected(item)
         }
@@ -406,7 +403,8 @@ class MainActivity : Activity() {
 
     // ---------- Envío por WhatsApp ----------
 
-    private fun enviar(ids: List<String>) {
+    /** Pide confirmación, en un solo cartel, si hay un texto [previo] o si alguna foto tiene la ubicación dudosa. */
+    private fun enviar(ids: List<String>, previo: String? = null) {
         if (ids.isEmpty()) return
         if (Ajustes.internacional(Ajustes.numero(this)) == null) {
             AlertDialog.Builder(this)
@@ -416,6 +414,21 @@ class MainActivity : Activity() {
                 .show()
             return
         }
+        val aviso = ControlEnvio.aviso(ids.mapNotNull { Repo.get(it) })
+        if (previo == null && aviso == null) return empezarEnvio(ids)
+        AlertDialog.Builder(this)
+            .setMessage(listOfNotNull(previo, aviso?.let { "⚠ " + it.texto }).joinToString("\n\n"))
+            .setPositiveButton(if (aviso == null) "Enviar" else "Enviar igual") { _, _ -> empezarEnvio(ids) }
+            .setNegativeButton("Cancelar", null)
+            .apply {
+                if (aviso != null) setNeutralButton("Revisar") { _, _ ->
+                    startActivity(Intent(this@MainActivity, FotoActivity::class.java).putExtra("id", aviso.ids[0]))
+                }
+            }
+            .show()
+    }
+
+    private fun empezarEnvio(ids: List<String>) {
         cola = ArrayList(ids)
         colaTotal = ids.size
         enviarSiguiente()

@@ -49,6 +49,12 @@
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".AcercaActivity"
+            android:exported="false"
+            android:label="@string/acerca"
+            android:parentActivityName=".MainActivity" />
+
         <!-- Proveedor propio de archivos (reemplaza a androidx FileProvider para no sumar dependencias):
              la cámara escribe la foto y WhatsApp la lee con permiso temporal por URI. -->
         <provider
