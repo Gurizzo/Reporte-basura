@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var filtro: RadioGroup
     private val adaptador = Adaptador()
     private lateinit var ubicador: Ubicador
+    private lateinit var avisoVersion: AvisoVersion
 
     /** Id de la foto que está sacando la cámara (sobrevive si Android mata la app). */
     private var capturaPendiente: String? = null
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
         Repo.init(this)
         setContentView(R.layout.activity_main)
         ubicador = Ubicador(this)
+        avisoVersion = AvisoVersion(this)
 
         savedInstanceState?.let {
             capturaPendiente = it.getString("captura")
@@ -99,6 +101,7 @@ class MainActivity : Activity() {
         limpieza.run()
         refrescar()
         reintentarDirecciones()
+        avisoVersion.revisar()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

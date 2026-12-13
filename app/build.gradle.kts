@@ -21,8 +21,8 @@ android {
         applicationId = "uy.reportebasura"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3"
     }
 
     // normal: la app de siempre. demo: cámara, ubicación y WhatsApp simulados (se instala aparte).

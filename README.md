@@ -12,7 +12,7 @@ App Android mínima para reportar **basura fuera del contenedor**: sacás una fo
 El GIF está grabado en un teléfono real con la **variante demo** («Basura Demo»), que se instala aparte de la app normal y simula todo lo sensible:
 
 - **Cámara simulada**: en lugar de abrir la cámara dibuja una vereda con un contenedor desbordado y la guarda como foto.
-- **Ubicación simulada**: la APK demo **no tiene ningún permiso** (tampoco el de ubicación); las direcciones y coordenadas son inventadas («Calle Ejemplo 1234, Barrio Demo»). «Ver en el mapa» no abre nada.
+- **Ubicación simulada**: la APK demo **no pide el permiso de ubicación** (el único que tiene es el de Internet, para el aviso de versión nueva); las direcciones y coordenadas son inventadas («Calle Ejemplo 1234, Barrio Demo»). «Ver en el mapa» no abre nada.
 - **WhatsApp simulado**: una pantalla parecida a un chat, con un número inventado (+598 99 000 000). No abre WhatsApp ni manda ningún mensaje.
 
 El resto (galería, filtros, selección múltiple, cola de envío, borrado a los 2 días) es el código real de la app.
@@ -36,6 +36,7 @@ El resto (galería, filtros, selección múltiple, cola de envío, borrado a los
 - **Detalle** de cada foto: enviar, marcar enviada/pendiente, editar dirección, buscar la dirección de nuevo, ver en el mapa, borrar.
 - **Ajustes**: número destino, por defecto **+598 92 250 260** (se guarda normalizado como `59892250260`; si se deja vacío vuelve a ese). Acepta `099 123 456`, `99123456`, `+598 99 123 456`; los números uruguayos se pasan solos a +598), texto del mensaje con `{direccion}`, enlace a Google Maps opcional y elección entre WhatsApp / WhatsApp Business.
 
+- **Aviso de versión nueva**: al abrir la app, como mucho una vez por día, consulta los Releases de este repo en GitHub. Si hay una versión mayor para la misma variante (normal o demo), muestra una franja con «Ver descarga» y «Ahora no». Nunca descarga ni instala sola. No manda fotos, direcciones, ubicación ni identificadores (GitHub ve la dirección IP, como cualquier página web). Sin conexión no pasa nada.
 - **Acerca de** (menú ⋮): versión instalada, autor, qué pasa con tus datos y enlaces al código y al portfolio.
 
 ## Limitación de WhatsApp (importante)
@@ -60,9 +61,9 @@ WhatsApp **no tiene una forma oficial** de mandar una foto directo a un número:
 | `FotoProvider` propio (40 líneas) | Reemplaza a `androidx.core.content.FileProvider`. |
 | JSON (`org.json` + `AtomicFile`) | Sin Room ni SQLite: son pocos registros. |
 | R8 (`isMinifyEnabled`) + `isShrinkResources` | Recorta la librería estándar de Kotlin y los recursos sin uso. |
-| Sin permiso de Internet | La geocodificación la hace el servicio del sistema. |
+| Internet solo para el aviso de versión | Una consulta por día a la lista pública de Releases, con `HttpURLConnection` y sin librerías. Se lee la lista y no `releases/latest` porque el último Release puede ser el de la otra variante (hoy `latest` es `v1.1-demo`). Solo HTTPS, sin seguir redirecciones, con un tope de 15 s y de 512 KB; el enlace se arma con la etiqueta validada, no con el que manda la respuesta. La geocodificación la hace el servicio del sistema. |
 
-Resultado: **APK release de ~76 KB** (v1.2; la v1.1 pesaba ~59 KB). Requisitos: Android 7.0 (API 24) o superior.
+Resultado: **APK release de ~85 KB** (v1.3; la v1.1 pesaba ~59 KB). Requisitos: Android 7.0 (API 24) o superior.
 
 ## Compilar (Windows)
 
@@ -138,6 +139,7 @@ app/src/main/java/uy/reportebasura/
   FotoActivity.kt    detalle de una foto
   AjustesActivity.kt número, mensaje, app de WhatsApp
   AcercaActivity.kt  versión, autor, datos y enlaces
+  Actualizaciones.kt, AvisoVersion.kt  consulta de versión nueva y franja de aviso
   ControlEnvio.kt    cuándo pedir confirmación antes de enviar
   Reporte.kt         modelo de un reporte, corrección de la dirección y JSON de cada registro
   EleccionUbicacion.kt  qué ubicación le toca a cada foto (GPS, EXIF, espera) y fechas del EXIF
@@ -166,6 +168,7 @@ Las fotos quedan en el almacenamiento privado de la app (no aparecen en la galer
 ## Versiones
 
 - **Demo** (la app no cambia de versión): variantes `normal` y `demo`; la demo simula cámara, ubicación y WhatsApp. GIF y APK demo en el Release `v1.1-demo`.
+- **1.3**: aviso de versión nueva, con el permiso de Internet (versionCode 5). Para que avise, cada Release lleva la etiqueta `vX.Y.Z` y su APK; la de la demo tiene «demo» en el nombre del archivo y puede ir en el mismo Release o en uno `vX.Y.Z-demo`.
 - **1.2.1**: búsqueda de direcciones más exigente, más casos marcados para revisar, confirmación antes de enviar fotos con la ubicación dudosa y pantalla «Acerca de» (versionCode 4).
 - **1.2**: la foto nunca toma la ubicación de una anterior; ubicación del EXIF validada por hora; avisos «Sin dirección» y «Revisá la dirección»; al corregir la dirección a mano, el enlace y el mapa pasan al lugar corregido. Primeras pruebas unitarias. Se instala encima de la 1.1 (versionCode 3).
 - **1.1**: borrado automático a los 2 días, número destino por defecto +598 92 250 260, estilo Material 3 con modo oscuro, ícono nuevo (contenedor desbordado). Se instala encima de la 1.0 (misma firma, versionCode 2).

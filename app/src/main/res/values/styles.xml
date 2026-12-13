@@ -36,6 +36,12 @@
         <item name="android:background">@drawable/boton_contorno</item>
         <item name="android:textColor">@color/primario</item>
     </style>
+    <style name="Boton.Texto">
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:textColor">@color/primario</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+    </style>
     <style name="Boton.Peligro">
         <item name="android:background">@drawable/boton_contorno</item>
         <item name="android:textColor">@color/error</item>
