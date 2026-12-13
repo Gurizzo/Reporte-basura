@@ -215,6 +215,9 @@ class DireccionManualTest {
         }
         assertTrue("con número, la «y» es del nombre", acepta("Ejemplo y Prueba 1234", puerta("Avenida Ejemplo y Prueba")))
         assertFalse("es una sola calle", acepta("Ejemplo y Prueba", puerta("Ejemplo y Prueba", null)))
+        // El geocodificador suele poner el nombre de la calle también como nombre del lugar.
+        assertFalse("es una sola calle", acepta("Ejemplo y Prueba", lugar("Ejemplo y Prueba", "Ejemplo y Prueba")))
+        assertFalse("es una sola calle", acepta("Ejemplo y Prueba, Barrio", lugar("Avenida Ejemplo y Prueba", "Avenida Ejemplo y Prueba")))
     }
 
     @Test fun sinNumeroNiEsquinaSoloValeUnLugarConNombre() {
@@ -222,6 +225,14 @@ class DireccionManualTest {
         assertFalse(acepta("3 de Ejemplo", puerta("3 de Ejemplo", null)))
         assertTrue(acepta("Plaza Ejemplo", lugar("Plaza Ejemplo", "Otra Calle")))
         assertFalse(acepta("Plaza Ejemplo", lugar("Ejemplo")))
+    }
+
+    @Test fun ignoraLaAbreviaturaDeNumeroYAceptaSetiembreOSeptiembre() {
+        for (t in listOf("Ejemplo nº 1234", "Ejemplo n° 1234", "Ejemplo N. 1234", "Ejemplo nro 1234", "Ejemplo Número 1234", "Ejemplo n 1234"))
+            assertTrue(t, acepta(t, puerta("Ejemplo")))
+        assertFalse(acepta("Otra nº 1234", puerta("Ejemplo")))
+        assertTrue(acepta("25 de Septiembre 1234", puerta("25 de Setiembre")))
+        assertTrue(acepta("25 de Setiembre 1234", puerta("Avenida 25 de Septiembre")))
     }
 
     @Test fun entreCallesDistintasConElMismoApellidoNoAdivina() {
