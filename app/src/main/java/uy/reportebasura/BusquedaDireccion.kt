@@ -71,8 +71,10 @@ object BusquedaDireccion {
         val puerta = puerta(pedida)
         if (puerta != null) {
             if (Regex("\\d+").findAll(c.numero ?: "").none { it.value == puerta.value }) return null
-            // "Ejemplo nº 1234": la abreviatura de número no es parte del nombre.
-            val calle = pedida.substring(0, puerta.range.first).replace(Regex("\\s(?:n|nro|numero)\\s*[º°.]?\\s*$"), " ")
+            // "Ejemplo nº 1234": la abreviatura de número no es parte del nombre. La "n" sola necesita el símbolo:
+            // sin él puede ser la inicial de "Norte" o de un nombre.
+            val calle = pedida.substring(0, puerta.range.first)
+                .replace(Regex("\\s(?:n\\s*[º°.]|(?:nro|numero)\\s*[º°.]?)\\s*$"), " ")
             return comparar(calle, limpiar(c.calle ?: return null))
         }
         val nombre = limpiar(c.nombre ?: return null)
