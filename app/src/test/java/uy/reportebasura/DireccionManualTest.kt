@@ -228,9 +228,11 @@ class DireccionManualTest {
     }
 
     @Test fun ignoraLaAbreviaturaDeNumeroYAceptaSetiembreOSeptiembre() {
-        for (t in listOf("Ejemplo nº 1234", "Ejemplo n° 1234", "Ejemplo N. 1234", "Ejemplo nro 1234", "Ejemplo Número 1234", "Ejemplo n 1234"))
+        for (t in listOf("Ejemplo nº 1234", "Ejemplo n° 1234", "Ejemplo N. 1234", "Ejemplo nro 1234", "Ejemplo Número 1234", "Ejemplo nro. 1234"))
             assertTrue(t, acepta(t, puerta("Ejemplo")))
         assertFalse(acepta("Otra nº 1234", puerta("Ejemplo")))
+        assertFalse("la «n» sin símbolo puede ser parte del nombre", acepta("Ejemplo N 1234", puerta("Ejemplo Sur")))
+        assertTrue(acepta("Ejemplo N 1234", puerta("Ejemplo Norte")))
         assertTrue(acepta("25 de Septiembre 1234", puerta("25 de Setiembre")))
         assertTrue(acepta("25 de Setiembre 1234", puerta("Avenida 25 de Septiembre")))
     }
