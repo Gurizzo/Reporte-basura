@@ -17,12 +17,15 @@ object Actualizaciones {
     /** La lista y no "latest": el último Release puede ser el de la otra variante (normal o demo). */
     const val URL_RELEASES = "https://api.github.com/repos/Gurizzo/Reporte-basura/releases?per_page=30"
 
-    /** Solo se abren páginas de Releases de este repo. */
-    const val PREFIJO_PAGINA = "https://github.com/Gurizzo/Reporte-basura/releases/"
+    /** La página del Release se arma con la etiqueta ya validada: el "html_url" de la respuesta no se usa. */
+    const val PREFIJO_PAGINA = "https://github.com/Gurizzo/Reporte-basura/releases/tag/"
 
     /** La respuesta real pesa unos pocos KB: algo mucho más grande se descarta sin leerlo entero. */
     const val TAMANIO_MAXIMO_BYTES = 512 * 1024
     private const val ESPERA_MAXIMA_MS = 5_000
+
+    /** Tope para toda la consulta, aunque el servidor mande la respuesta de a poco. */
+    const val DURACION_MAXIMA_MS = 15_000L
 
     /** "v1.3" o "v1.3-demo". Cualquier otra etiqueta (betas, pruebas) no es una versión para ofrecer. */
     private val ETIQUETA = Regex("v?(\\d{1,5}(?:\\.\\d{1,5}){1,3})(-demo)?")
@@ -67,18 +70,27 @@ object Actualizaciones {
             val nombre = archivos.optJSONObject(i)?.optString("name").orEmpty().lowercase()
             nombre.endsWith(".apk") && nombre.contains("demo") == demo
         }
-        val pagina = r.optString("html_url")
-        return if (tieneApk && esPaginaPermitida(pagina)) VersionPublicada(etiqueta.groupValues[1], pagina) else null
+        return if (tieneApk) VersionPublicada(etiqueta.groupValues[1], PREFIJO_PAGINA + etiqueta.value) else null
     }
 
-    fun esPaginaPermitida(direccion: String) =
-        direccion.startsWith(PREFIJO_PAGINA) && direccion.none { it.isWhitespace() }
+    /**
+     * Exactamente https://github.com/Gurizzo/Reporte-basura/releases/tag/<etiqueta de versión>: sin "..", "%",
+     * "\", "?" ni "#". Se vuelve a mirar antes de abrir lo guardado.
+     */
+    fun esPaginaPermitida(direccion: String): Boolean {
+        if (!direccion.startsWith(PREFIJO_PAGINA)) return false
+        return ETIQUETA.matches(direccion.substring(PREFIJO_PAGINA.length))
+    }
 
     /** Lee como mucho [maximo] bytes; si hay más devuelve null. */
-    fun leerAcotado(entrada: InputStream, maximo: Int = TAMANIO_MAXIMO_BYTES): String? {
+    fun leerAcotado(
+        entrada: InputStream, maximo: Int = TAMANIO_MAXIMO_BYTES, limite: Long = Long.MAX_VALUE,
+        ahora: () -> Long = System::currentTimeMillis,
+    ): String? {
         val salida = java.io.ByteArrayOutputStream()
         val bufer = ByteArray(8 * 1024)
         while (true) {
+            if (ahora() > limite) return null
             val n = entrada.read(bufer)
             if (n < 0) return String(salida.toByteArray(), Charsets.UTF_8)
             salida.write(bufer, 0, n)
@@ -88,14 +100,16 @@ object Actualizaciones {
 
     /** Bloquea: llamarla fuera del hilo principal. Sin conexión o ante cualquier problema devuelve null. */
     fun consultar(demo: Boolean, direccion: String = URL_RELEASES): VersionPublicada? = try {
+        val limite = System.currentTimeMillis() + DURACION_MAXIMA_MS
         val conexion = URL(direccion).openConnection() as HttpURLConnection
         try {
+            conexion.instanceFollowRedirects = false // solo api.github.com: una redirección se toma como error
             conexion.connectTimeout = ESPERA_MAXIMA_MS
             conexion.readTimeout = ESPERA_MAXIMA_MS
             conexion.setRequestProperty("Accept", "application/vnd.github+json")
             conexion.setRequestProperty("User-Agent", "ReporteBasura") // GitHub exige uno: sin versión ni modelo
             if (conexion.responseCode != HttpURLConnection.HTTP_OK) null
-            else conexion.inputStream.use { leerAcotado(it) }?.let { elegir(it, demo) }
+            else conexion.inputStream.use { leerAcotado(it, limite = limite) }?.let { elegir(it, demo) }
         } finally {
             conexion.disconnect()
         }

@@ -32,7 +32,7 @@ class AvisoVersion(private val a: Activity) {
         val version = prefs.getString("version", null)
         val pagina = prefs.getString("pagina", null)
         val instalada = a.packageManager.getPackageInfo(a.packageName, 0).versionName.orEmpty()
-        if (version == null || pagina == null ||
+        if (version == null || pagina == null || !Actualizaciones.esPaginaPermitida(pagina) ||
             !Actualizaciones.hayQueAvisar(version, instalada, prefs.getString("descartada", null))
         ) {
             franja.visibility = View.GONE

@@ -61,7 +61,7 @@ WhatsApp **no tiene una forma oficial** de mandar una foto directo a un número:
 | `FotoProvider` propio (40 líneas) | Reemplaza a `androidx.core.content.FileProvider`. |
 | JSON (`org.json` + `AtomicFile`) | Sin Room ni SQLite: son pocos registros. |
 | R8 (`isMinifyEnabled`) + `isShrinkResources` | Recorta la librería estándar de Kotlin y los recursos sin uso. |
-| Internet solo para el aviso de versión | Una consulta por día a la lista pública de Releases, con `HttpURLConnection` y sin librerías. La geocodificación la hace el servicio del sistema. |
+| Internet solo para el aviso de versión | Una consulta por día a la lista pública de Releases, con `HttpURLConnection` y sin librerías. Se lee la lista y no `releases/latest` porque el último Release puede ser el de la otra variante (hoy `latest` es `v1.1-demo`). Solo HTTPS, sin seguir redirecciones, con un tope de 15 s y de 512 KB; el enlace se arma con la etiqueta validada, no con el que manda la respuesta. La geocodificación la hace el servicio del sistema. |
 
 Resultado: **APK release de ~85 KB** (v1.3; la v1.1 pesaba ~59 KB). Requisitos: Android 7.0 (API 24) o superior.
 

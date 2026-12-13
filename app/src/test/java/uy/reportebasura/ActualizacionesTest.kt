@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ActualizacionesTest {
-    private val paginas = Actualizaciones.PREFIJO_PAGINA + "tag/"
+    private val paginas = Actualizaciones.PREFIJO_PAGINA
 
     private fun release(etiqueta: String, vararg archivos: String, extra: String = "", pagina: String = paginas + etiqueta) =
         """{"tag_name":"$etiqueta","html_url":"$pagina"$extra,"assets":[${archivos.joinToString(",") { """{"name":"$it"}""" }}]}"""
@@ -54,11 +54,32 @@ class ActualizacionesTest {
         for (t in listOf("v2.0-beta", "prueba", "v2", "", "v2.0.0.0.0", "v999999.0")) assertNull(t, elegir(false, release(t, "a.apk")))
     }
 
-    @Test fun soloAbrePaginasDeReleasesDeEsteRepo() {
+    @Test fun laPaginaSeArmaConLaEtiquetaYNoConLaRespuesta() {
         for (p in listOf(
             "https://otro.sitio/x", "http://github.com/Gurizzo/Reporte-basura/releases/tag/v2.0", "javascript:alert(1)",
-            "https://github.com/Otro/Reporte-basura/releases/tag/v2.0", "https://github.com.otro.sitio/Gurizzo/Reporte-basura/releases/",
-        )) assertNull(p, elegir(false, release("v2.0", "a.apk", pagina = p)))
+            "https://github.com/Gurizzo/Reporte-basura/releases/../../../Otro/x",
+        )) assertEquals(p, paginas + "v2.0", elegir(false, release("v2.0", "a.apk", pagina = p))!!.pagina)
+    }
+
+    @Test fun soloAbrePaginasDeReleasesDeEsteRepo() {
+        assertTrue(Actualizaciones.esPaginaPermitida(paginas + "v1.3"))
+        assertTrue(Actualizaciones.esPaginaPermitida(paginas + "v1.1-demo"))
+        for (p in listOf(
+            "https://otro.sitio/x", "http://github.com/Gurizzo/Reporte-basura/releases/tag/v2.0", "javascript:alert(1)",
+            "https://github.com/Otro/Reporte-basura/releases/tag/v2.0", "https://github.com.otro.sitio/Gurizzo/Reporte-basura/releases/tag/v2.0",
+            paginas + "../../../Otro/x", "https://github.com/Gurizzo/Reporte-basura/releases/../../../Otro/x",
+            paginas + "%2e%2e/x", paginas + "v2.0/../../x", "https://github.com/Gurizzo/Reporte-basura/releases/download/v2.0/a.apk",
+            paginas + "v2.0#＠otro", paginas + "v2.0?x=1", paginas + "v2.0\\x", paginas + "v2.0 ", paginas, paginas + "v2.0-beta",
+        )) assertFalse(p, Actualizaciones.esPaginaPermitida(p))
+    }
+
+    @Test fun cortaLaLecturaAlPasarElTiempo() {
+        var reloj = 0L
+        val lenta = object : java.io.InputStream() {
+            override fun read() = 'a'.code
+            override fun read(b: ByteArray, off: Int, len: Int): Int { reloj += 1_000; b[off] = 'a'.code.toByte(); return 1 }
+        }
+        assertNull(Actualizaciones.leerAcotado(lenta, limite = 15_000, ahora = { reloj }))
     }
 
     @Test fun respuestasRotas() {
