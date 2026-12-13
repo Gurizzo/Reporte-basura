@@ -5,39 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AtomicFile
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
-
-/** Un reporte = una foto + dónde se sacó + si ya se mandó. */
-class Reporte(
-    val id: String,
-    val creado: Long,
-    var lat: Double? = null,
-    var lon: Double? = null,
-    var precision: Float? = null,
-    var direccion: String? = null,
-    var enviado: Boolean = false,
-    var enviadoEn: Long? = null,
-) {
-    /** Solo en memoria (no se guarda): mientras se espera el GPS después de sacar la foto. */
-    var buscandoUbicacion = false
-
-    /** Momento en que la foto y su registro se borran solos ([Repo.RETENCION_MS] después de sacarla). */
-    fun venceEn(): Long = creado + Repo.RETENCION_MS
-
-    fun tieneCoordenadas() = lat != null && lon != null
-
-    fun coordenadas(): String? =
-        if (tieneCoordenadas()) String.format(java.util.Locale.US, "%.6f, %.6f", lat, lon) else null
-
-    /** Texto para mostrar/enviar como dirección. */
-    fun lugar(): String = when {
-        !direccion.isNullOrBlank() -> direccion!!
-        tieneCoordenadas() -> coordenadas()!!
-        else -> "ubicación desconocida"
-    }
-}
 
 /** Hilos de trabajo: uno chico para disco/imágenes y el hilo principal. */
 object Hilos {
@@ -132,17 +101,7 @@ object Repo {
             if (!archivo.baseFile.exists()) return salida
             val arr = JSONArray(String(archivo.readFully(), Charsets.UTF_8))
             for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                salida += Reporte(
-                    id = o.getString("id"),
-                    creado = o.getLong("creado"),
-                    lat = if (o.has("lat")) o.getDouble("lat") else null,
-                    lon = if (o.has("lon")) o.getDouble("lon") else null,
-                    precision = if (o.has("precision")) o.getDouble("precision").toFloat() else null,
-                    direccion = if (o.has("direccion")) o.getString("direccion") else null,
-                    enviado = o.optBoolean("enviado"),
-                    enviadoEn = if (o.has("enviadoEn")) o.getLong("enviadoEn") else null,
-                )
+                salida += Reporte.deJson(arr.getJSONObject(i))
             }
         } catch (e: Exception) {
             // Archivo dañado: se arranca vacío pero no se pisa hasta el próximo guardado.
@@ -153,18 +112,7 @@ object Repo {
 
     private fun guardar() {
         val arr = JSONArray()
-        for (r in lista!!) {
-            val o = JSONObject()
-            o.put("id", r.id)
-            o.put("creado", r.creado)
-            r.lat?.let { o.put("lat", it) }
-            r.lon?.let { o.put("lon", it) }
-            r.precision?.let { o.put("precision", it.toDouble()) }
-            r.direccion?.let { o.put("direccion", it) }
-            o.put("enviado", r.enviado)
-            r.enviadoEn?.let { o.put("enviadoEn", it) }
-            arr.put(o)
-        }
+        for (r in lista!!) arr.put(r.aJson())
         val out = archivo.startWrite()
         try {
             out.write(arr.toString().toByteArray(Charsets.UTF_8))

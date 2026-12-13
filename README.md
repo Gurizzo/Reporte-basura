@@ -20,13 +20,23 @@ El resto (galería, filtros, selección múltiple, cola de envío, borrado a los
 ## Qué hace
 
 - **Sacar foto**: abre la cámara del teléfono y guarda la foto comprimida (lado mayor 1600 px, JPEG 80, ~200–400 KB).
-- **Ubicación**: GPS y red con `LocationManager` (sin Google Play Services). El GPS se prende al tocar el botón, así ya tiene posición cuando volvés de la cámara; si no hay una buena, espera hasta 25 s y si no usa la última conocida o el GPS que haya grabado la cámara en la foto (EXIF).
-- **Dirección**: geocodificación inversa con `android.location.Geocoder` («Calle 1234, Barrio, Ciudad»). Si no hay red, se guardan las coordenadas y la dirección se busca de nuevo al volver a abrir la app. También se puede escribir a mano.
+- **Ubicación**: siempre la del **momento de la foto**, nunca una anterior. GPS y red con `LocationManager` (sin Google Play Services), en este orden:
+  1. GPS del teléfono, si la posición es de ±15 s de la captura y tiene hasta 50 m de error.
+  2. La ubicación que grabó la cámara en la foto (EXIF), si la hora del GPS coincide con la de la foto.
+  3. Si no hay ninguna de las dos, espera el GPS hasta 25 s (conviene dejar la app abierta hasta que aparezca la dirección).
+  4. Si tampoco llega, la foto queda **«⚠ Sin dirección»** para escribirla a mano.
+
+  Cuando la ubicación es dudosa (poca precisión, EXIF sin hora, una posición que llegó más de 15 s después de la foto, o una cámara que no grabó la hora y estuvo abierta más de 15 s) se usa, pero marcada **«⚠ Revisá la dirección»** hasta que la corrijas o la guardes.
+- **Dirección**: geocodificación inversa con `android.location.Geocoder` («Calle 1234, Barrio, Ciudad»). Si no hay red, se guardan las coordenadas y la dirección se busca de nuevo al volver a abrir la app.
+- **Corregir la dirección a mano**: al guardarla, el texto se busca con el servicio de geocodificación del teléfono (en la mayoría, el de Google, por internet), que recibe el texto y la zona aproximada de la foto (un recuadro de unos 10 km, para que no traiga calles homónimas de otra ciudad). Solo se acepta un resultado con la misma calle y número, o la misma esquina, en Uruguay y a menos de 10 km de la foto (si la foto no tiene ubicación, hay que escribir también la ciudad); el enlace y el mapa pasan a ese lugar. Si no hay un resultado seguro o no hay red, el enlace busca el texto que escribiste. Si borrás la dirección, la foto vuelve a su ubicación original, marcada para revisar.
 - **Galería** con filtro *Todas / Pendientes / Enviadas*. Cada foto muestra **«Pendiente de reportar»** o **«Enviado»**.
 - **Se guardan solo 2 días**: cada foto y su registro se borran solos 48 h después de sacarla, **estén enviadas o pendientes** (un reporte de hace más de 2 días ya no sirve y así el teléfono no acumula fotos con ubicación). La limpieza corre al abrir/volver a la app y cada hora mientras está abierta (sin WorkManager ni servicios en segundo plano). Nunca se borra una foto que se está enviando en ese momento. En la galería aparece «Se borra en X h» cuando faltan menos de 12 h, y en el detalle la fecha exacta.
 - **Envío múltiple**: mantené apretada una foto para seleccionar varias (o *Seleccionar todas*), tocá **Enviar**: se manda **una foto por mensaje**, cada una con su dirección, de la más vieja a la más nueva. Al volver de WhatsApp queda marcada como enviada y pregunta si seguir (con «No se envió» para deshacer). Menú ⋮ → *Enviar todas las pendientes*.
+- **Confirmación antes de enviar**: si alguna foto no tiene dirección, todavía la está buscando o la tiene sin revisar, la app avisa cuántas son y por qué, y deja revisarlas o enviar igual. Si están todas bien, no pregunta.
 - **Detalle** de cada foto: enviar, marcar enviada/pendiente, editar dirección, buscar la dirección de nuevo, ver en el mapa, borrar.
 - **Ajustes**: número destino, por defecto **+598 92 250 260** (se guarda normalizado como `59892250260`; si se deja vacío vuelve a ese). Acepta `099 123 456`, `99123456`, `+598 99 123 456`; los números uruguayos se pasan solos a +598), texto del mensaje con `{direccion}`, enlace a Google Maps opcional y elección entre WhatsApp / WhatsApp Business.
+
+- **Acerca de** (menú ⋮): versión instalada, autor, qué pasa con tus datos y enlaces al código y al portfolio.
 
 ## Limitación de WhatsApp (importante)
 
@@ -52,7 +62,7 @@ WhatsApp **no tiene una forma oficial** de mandar una foto directo a un número:
 | R8 (`isMinifyEnabled`) + `isShrinkResources` | Recorta la librería estándar de Kotlin y los recursos sin uso. |
 | Sin permiso de Internet | La geocodificación la hace el servicio del sistema. |
 
-Resultado: **APK release de ~59 KB** (v1.1; la v1.0 pesaba ~45 KB). Requisitos: Android 7.0 (API 24) o superior.
+Resultado: **APK release de ~76 KB** (v1.2; la v1.1 pesaba ~59 KB). Requisitos: Android 7.0 (API 24) o superior.
 
 ## Compilar (Windows)
 
@@ -93,6 +103,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 
 La APK queda en `app\build\outputs\apk\normal\release\app-normal-release.apk`.
 Para la variante demo: `.\gradlew.bat assembleDemoRelease` → `app\build\outputs\apk\demo\release\app-demo-release.apk` (paquete `uy.reportebasura.demo`, se instala al lado de la normal).
+Pruebas unitarias: `.\gradlew.bat testNormalDebugUnitTest`. Las variantes *debug* se instalan como «Basura (prueba)» (paquete terminado en `.debug`), aparte de la app real y de sus reportes.
 La primera vez Gradle baja sus dependencias (unos minutos).
 
 **Firma**: si no existe `keystore.properties`, el release se firma con la llave de *debug* de la PC (sirve para instalar, no para Google Play). Para una llave propia:
@@ -126,12 +137,20 @@ app/src/main/java/uy/reportebasura/
   MainActivity.kt    galería, cámara, espera de GPS, cola de envío
   FotoActivity.kt    detalle de una foto
   AjustesActivity.kt número, mensaje, app de WhatsApp
-  Repo.kt            modelo Reporte + JSON en files/ (fotos en files/fotos, miniaturas en files/miniaturas) y borrado a los 2 días
+  AcercaActivity.kt  versión, autor, datos y enlaces
+  ControlEnvio.kt    cuándo pedir confirmación antes de enviar
+  Reporte.kt         modelo de un reporte, corrección de la dirección y JSON de cada registro
+  EleccionUbicacion.kt  qué ubicación le toca a cada foto (GPS, EXIF, espera) y fechas del EXIF
+  BusquedaDireccion.kt  qué resultado del geocodificador vale para una dirección escrita
+  EnlaceMapa.kt      enlaces al mapa por coordenadas o por texto
+  Repo.kt            reportes.json en files/ (fotos en files/fotos, miniaturas en files/miniaturas) y borrado a los 2 días
   Imagenes.kt        compresión/rotación de fotos y caché de miniaturas
   Ubicacion.kt       LocationManager + Geocoder
   WhatsApp.kt        ajustes, armado del mensaje e intent de envío
   FotoProvider.kt    content:// para la cámara y WhatsApp
   Barra.kt, Cuadrado.kt  barra superior y celdas redondeadas
+app/src/test/java/uy/reportebasura/
+  pruebas JUnit de la elección de ubicación, la corrección de direcciones, el enlace y el JSON
 app/src/normal/java/uy/reportebasura/
   Simulacion.kt      no simula nada (R8 borra las llamadas)
 app/src/demo/
@@ -142,10 +161,12 @@ app/src/demo/
     WhatsAppDemoActivity.kt    chat de mentira, no envía nada
 ```
 
-Las fotos quedan en el almacenamiento privado de la app (no aparecen en la galería del teléfono), se borran solas a los 2 días y también si se desinstala la app.
+Las fotos quedan en el almacenamiento privado de la app (no aparecen en la galería del teléfono), se borran solas a los 2 días (la limpieza corre al abrir la app y cada hora mientras está abierta: si no se abre, no se borran) y también si se desinstala la app.
 
 ## Versiones
 
 - **Demo** (la app no cambia de versión): variantes `normal` y `demo`; la demo simula cámara, ubicación y WhatsApp. GIF y APK demo en el Release `v1.1-demo`.
+- **1.2.1**: búsqueda de direcciones más exigente, más casos marcados para revisar, confirmación antes de enviar fotos con la ubicación dudosa y pantalla «Acerca de» (versionCode 4).
+- **1.2**: la foto nunca toma la ubicación de una anterior; ubicación del EXIF validada por hora; avisos «Sin dirección» y «Revisá la dirección»; al corregir la dirección a mano, el enlace y el mapa pasan al lugar corregido. Primeras pruebas unitarias. Se instala encima de la 1.1 (versionCode 3).
 - **1.1**: borrado automático a los 2 días, número destino por defecto +598 92 250 260, estilo Material 3 con modo oscuro, ícono nuevo (contenedor desbordado). Se instala encima de la 1.0 (misma firma, versionCode 2).
 - **1.0**: primera versión.

@@ -15,5 +15,6 @@ object Simulacion {
     fun camara(ctx: Context): Intent? = null
     fun whatsapp(ctx: Context, foto: Uri, texto: String, numero: String): Intent? = null
     fun ubicacion(): Pair<Double, Double>? = null
+    fun coordenadas(texto: String): Pair<Double, Double>? = null
     fun direccion(lat: Double, lon: Double): String? = null
 }

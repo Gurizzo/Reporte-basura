@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.ActionMode
@@ -27,7 +28,6 @@ class MainActivity : Activity() {
         private const val REQ_FOTO = 1
         private const val REQ_ENVIO = 2
         private const val REQ_PERMISO = 3
-        private const val ESPERA_GPS_MS = 25_000L
     }
 
     private lateinit var grilla: GridView
@@ -43,9 +43,10 @@ class MainActivity : Activity() {
     private var cola = ArrayList<String>()
     private var colaTotal = 0
 
-    /** Foto recién sacada que espera una posición GPS buena. */
-    private var esperandoGps: String? = null
-    private var exifRespaldo: Pair<Double, Double>? = null
+    /** Foto recién sacada que espera el GPS. La captura y [limite] son del reloj monótono, que sigue con el teléfono suspendido. */
+    private class Espera(val id: String, val exif: UbicacionExif?, val captura: Captura, val limite: Long)
+
+    private var espera: Espera? = null
     private val finEspera = Runnable { terminarEsperaGps() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,7 +78,7 @@ class MainActivity : Activity() {
     /** Limpieza liviana: al volver a la app y cada hora mientras está abierta (sin WorkManager). */
     private val limpieza = object : Runnable {
         override fun run() {
-            val enUso = cola + listOfNotNull(capturaPendiente, esperandoGps)
+            val enUso = cola + listOfNotNull(capturaPendiente, espera?.id)
             val borradas = Repo.limpiarViejas(enUso)
             if (borradas > 0) {
                 toast("Se borraron $borradas foto(s) de hace más de 2 días")
@@ -108,7 +109,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        Hilos.principal.removeCallbacks(finEspera)
+        terminarEsperaGps()
         ubicador.detener()
         super.onDestroy()
     }
@@ -121,14 +122,11 @@ class MainActivity : Activity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.ajustes -> startActivity(Intent(this, AjustesActivity::class.java))
+            R.id.acerca -> startActivity(Intent(this, AcercaActivity::class.java))
             R.id.enviar_pendientes -> {
                 val pendientes = Repo.todos().filter { !it.enviado }.map { it.id }
                 if (pendientes.isEmpty()) toast("No hay fotos pendientes de reportar")
-                else AlertDialog.Builder(this)
-                    .setMessage("Se van a enviar ${pendientes.size} foto(s) por WhatsApp, una por una, cada una con su dirección.")
-                    .setPositiveButton("Enviar") { _, _ -> enviar(pendientes) }
-                    .setNegativeButton("Cancelar", null)
-                    .show()
+                else enviar(pendientes, "Se van a enviar ${pendientes.size} foto(s) por WhatsApp, una por una, cada una con su dirección.")
             }
             else -> return super.onOptionsItemSelected(item)
         }
@@ -167,7 +165,12 @@ class MainActivity : Activity() {
             val r = items[position]
             Miniaturas.mostrar(v.findViewById<ImageView>(R.id.img), r.id)
             Estado.pintar(v.findViewById(R.id.estado), r)
-            val lugar = if (r.buscandoUbicacion) "Buscando ubicación…" else r.lugar()
+            val lugar = when {
+                r.buscandoUbicacion -> "Buscando ubicación…"
+                r.sinUbicacion() -> "⚠ Sin dirección: tocá para escribirla"
+                r.revisar -> "⚠ Revisá la dirección\n${r.lugar()}"
+                else -> r.lugar()
+            }
             val horas = ((r.venceEn() - System.currentTimeMillis()) / 3_600_000L).coerceAtLeast(0)
             v.findViewById<TextView>(R.id.dir).text =
                 if (horas < 12) "$lugar\nSe borra en ${if (horas < 1) "menos de 1 h" else "$horas h"}" else lugar
@@ -260,8 +263,9 @@ class MainActivity : Activity() {
     }
 
     private fun abrirCamara() {
-        esperandoGps?.let { terminarEsperaGps() } // si quedaba una foto esperando GPS, se cierra con lo que haya
-        ubicador.iniciar() // el GPS va calentando mientras se saca la foto
+        terminarEsperaGps() // si quedaba una foto esperando GPS, se cierra con lo que haya
+        ubicador.detener() // cada foto arranca sin posiciones de la anterior
+        ubicador.iniciar()
 
         val id = "R" + System.currentTimeMillis()
         val uri = FotoProvider.uri(this, id)
@@ -298,6 +302,8 @@ class MainActivity : Activity() {
         }
         // Si Android cerró la app mientras estaba la cámara, el GPS se apagó: se vuelve a prender.
         ubicador.iniciar()
+        val volvio = System.currentTimeMillis()
+        val abierta = id.removePrefix("R").toLongOrNull() ?: volvio // el id es la hora en que se abrió la cámara
         Hilos.fondo.execute {
             val res = Imagenes.procesar(foto, Repo.mini(id))
             Hilos.principal.post {
@@ -307,52 +313,71 @@ class MainActivity : Activity() {
                     toast("No se pudo guardar la foto"); return@post
                 }
                 Repo.agregar(Reporte(id, System.currentTimeMillis()))
-                ubicar(id, if (res.exifLat != null && res.exifLon != null) res.exifLat to res.exifLon else null)
+                ubicar(id, res, FechasExif.captura(res.sacada, abierta, volvio))
                 refrescar()
             }
         }
     }
 
-    /** Asigna la ubicación a la foto: GPS si ya hay una buena; si no, espera hasta 25 s. */
-    private fun ubicar(id: String, exif: Pair<Double, Double>?) {
-        Simulacion.ubicacion()?.let { (lat, lon) -> fijar(id, lat, lon, 5f); return }
-        val actual = ubicador.mejor
-        if (ubicador.esBuena(actual)) {
-            fijar(id, actual!!.latitude, actual.longitude, if (actual.hasAccuracy()) actual.accuracy else null)
-            ubicador.detener()
+    /**
+     * Asigna la ubicación a la foto: GPS del momento de la captura; si no, la que grabó la cámara con
+     * esa misma hora; si no, espera el GPS. El criterio está en [EleccionUbicacion].
+     */
+    private fun ubicar(id: String, foto: Imagenes.Resultado, sacada: Captura) {
+        Simulacion.ubicacion()?.let { (lat, lon) -> fijar(id, Eleccion(lat, lon, 5f, false)); return }
+        if (espera != null) { // otra foto seguía esperando
+            terminarEsperaGps(); ubicador.iniciar()
+        }
+        // De hora de época a reloj monótono, que es el que traen las posiciones y no cambia si se ajusta la hora.
+        val ahora = SystemClock.elapsedRealtime()
+        val aMonotono = ahora - System.currentTimeMillis()
+        val captura = Captura(sacada.momento + aMonotono, sacada.confiable)
+        val exif = if (foto.lat != null && foto.lon != null)
+            UbicacionExif(foto.lat, foto.lon, foto.gps?.plus(aMonotono)) else null
+
+        ubicador.sumarUltimasConocidas()
+        EleccionUbicacion.inmediata(ubicador.posiciones, exif, captura)?.let {
+            fijar(id, it); ubicador.detener()
             return
         }
-        if (!ubicador.tienePermiso()) {
-            if (exif != null) fijar(id, exif.first, exif.second, null)
-            return
+        espera = Espera(id, exif, captura, ahora + EleccionUbicacion.ESPERA_MS)
+        if (!ubicador.tienePermiso() || !ubicador.servicioPrendido()) { // no va a llegar nada
+            terminarEsperaGps(); return
         }
-        esperandoGps = id
-        exifRespaldo = exif
         Repo.get(id)?.buscandoUbicacion = true
         toast("Buscando ubicación GPS…")
-        ubicador.alCambiar = { if (ubicador.esBuena(ubicador.mejor)) terminarEsperaGps() }
-        Hilos.principal.postDelayed(finEspera, ESPERA_GPS_MS)
+        ubicador.alCambiar = { revisarEspera() }
+        Hilos.principal.postDelayed(finEspera, EleccionUbicacion.ESPERA_MS)
+    }
+
+    /**
+     * Llegó una posición. El límite se controla con la hora y no solo con [finEspera]: si el teléfono se
+     * suspende el temporizador se frena, y al volver llegaría una posición de otro lugar.
+     */
+    private fun revisarEspera() {
+        val e = espera ?: return
+        if (SystemClock.elapsedRealtime() >= e.limite ||
+            EleccionUbicacion.enEspera(ubicador.posiciones, e.captura, e.limite) != null
+        ) terminarEsperaGps()
     }
 
     private fun terminarEsperaGps() {
-        val id = esperandoGps ?: return
-        esperandoGps = null
+        val e = espera ?: return
+        espera = null
         Hilos.principal.removeCallbacks(finEspera)
-        val l = ubicador.mejor ?: ubicador.ultimaConocida(10 * 60_000L)
-        val exif = exifRespaldo
-        exifRespaldo = null
+        ubicador.sumarUltimasConocidas()
+        val elegida = EleccionUbicacion.alAgotarse(ubicador.posiciones, e.exif, e.captura, e.limite)
         ubicador.detener()
-        Repo.get(id)?.buscandoUbicacion = false
-        when {
-            l != null -> fijar(id, l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else null)
-            exif != null -> fijar(id, exif.first, exif.second, null)
-            else -> toast("No se pudo obtener la ubicación. Podés escribir la dirección a mano.")
-        }
+        Repo.get(e.id)?.buscandoUbicacion = false
+        if (elegida != null) fijar(e.id, elegida)
+        else if (Repo.get(e.id)?.sinUbicacion() == true)
+            toast("No se pudo obtener la ubicación de la foto. Tocala para escribir la dirección a mano.")
         refrescar()
     }
 
-    private fun fijar(id: String, lat: Double, lon: Double, precision: Float?) {
-        Repo.actualizar(id) { it.lat = lat; it.lon = lon; it.precision = precision }
+    private fun fijar(id: String, e: Eleccion) {
+        Repo.actualizar(id) { it.fijarUbicacion(e) }
+        if (Repo.get(id)?.revisar == true) toast("La ubicación puede no ser exacta: revisá la dirección de la foto.")
         geocodificar(id)
     }
 
@@ -360,11 +385,12 @@ class MainActivity : Activity() {
         val r = Repo.get(id) ?: return
         val lat = r.lat ?: return
         val lon = r.lon ?: return
+        if (!r.direccion.isNullOrBlank()) return
+        val antes = r.direccion
         Direcciones.buscar(this, lat, lon) { dir ->
-            if (dir != null && Repo.get(id)?.direccion.isNullOrBlank()) {
-                Repo.actualizar(id) { it.direccion = dir }
-                if (!isDestroyed) refrescar()
-            }
+            if (dir == null) return@buscar
+            Repo.actualizar(id) { it.direccionDeCoordenadas(lat, lon, antes, dir) }
+            if (!isDestroyed) refrescar()
         }
     }
 
@@ -377,7 +403,8 @@ class MainActivity : Activity() {
 
     // ---------- Envío por WhatsApp ----------
 
-    private fun enviar(ids: List<String>) {
+    /** Pide confirmación, en un solo cartel, si hay un texto [previo] o si alguna foto tiene la ubicación dudosa. */
+    private fun enviar(ids: List<String>, previo: String? = null) {
         if (ids.isEmpty()) return
         if (Ajustes.internacional(Ajustes.numero(this)) == null) {
             AlertDialog.Builder(this)
@@ -387,6 +414,21 @@ class MainActivity : Activity() {
                 .show()
             return
         }
+        val aviso = ControlEnvio.aviso(ids.mapNotNull { Repo.get(it) })
+        if (previo == null && aviso == null) return empezarEnvio(ids)
+        AlertDialog.Builder(this)
+            .setMessage(listOfNotNull(previo, aviso?.let { "⚠ " + it.texto }).joinToString("\n\n"))
+            .setPositiveButton(if (aviso == null) "Enviar" else "Enviar igual") { _, _ -> empezarEnvio(ids) }
+            .setNegativeButton("Cancelar", null)
+            .apply {
+                if (aviso != null) setNeutralButton("Revisar") { _, _ ->
+                    startActivity(Intent(this@MainActivity, FotoActivity::class.java).putExtra("id", aviso.ids[0]))
+                }
+            }
+            .show()
+    }
+
+    private fun empezarEnvio(ids: List<String>) {
         cola = ArrayList(ids)
         colaTotal = ids.size
         enviarSiguiente()

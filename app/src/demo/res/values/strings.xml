@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Basura Demo</string>
+    <string name="nota_datos">Es una demo: la cámara, la ubicación y WhatsApp son simulados. No usa tu ubicación ni manda mensajes, y las fotos de ejemplo se borran solas a los 2 días, cuando abrís la app.</string>
 </resources>

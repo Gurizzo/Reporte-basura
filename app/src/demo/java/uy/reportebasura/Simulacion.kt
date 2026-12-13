@@ -40,6 +40,11 @@ object Simulacion {
         return (LAT0 - i * PASO) to (LON0 + i * PASO)
     }
 
+    /** Coordenadas de una dirección escrita: solo para las de ejemplo; con otras, el enlace busca el texto. */
+    fun coordenadas(texto: String): Pair<Double, Double>? =
+        DIRECCIONES.indexOfFirst { it.equals(texto, ignoreCase = true) }.takeIf { it >= 0 }
+            ?.let { (LAT0 - it * PASO) to (LON0 + it * PASO) }
+
     fun direccion(lat: Double, lon: Double): String {
         val i = Math.round((LAT0 - lat) / PASO).toInt()
         return DIRECCIONES[Math.floorMod(i, DIRECCIONES.size)]
