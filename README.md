@@ -28,7 +28,7 @@ El resto (galería, filtros, selección múltiple, cola de envío, borrado a los
 
   Cuando la ubicación es dudosa (poca precisión, EXIF sin hora, una posición que llegó más de 15 s después de la foto, o una cámara que no grabó la hora y estuvo abierta más de 15 s) se usa, pero marcada **«⚠ Revisá la dirección»** hasta que la corrijas o la guardes.
 - **Dirección**: geocodificación inversa con `android.location.Geocoder` («Calle 1234, Barrio, Ciudad»). Si no hay red, se guardan las coordenadas y la dirección se busca de nuevo al volver a abrir la app.
-- **Corregir la dirección a mano**: al guardarla, el texto se busca con el servicio de geocodificación del teléfono (en la mayoría, el de Google, por internet). Solo se acepta un resultado con la misma calle y número, o la misma esquina, en Uruguay y a menos de 10 km de la foto (si la foto no tiene ubicación, hay que escribir también la ciudad); el enlace y el mapa pasan a ese lugar. Si no hay un resultado seguro o no hay red, el enlace busca el texto que escribiste. Si borrás la dirección, la foto vuelve a su ubicación original, marcada para revisar.
+- **Corregir la dirección a mano**: al guardarla, el texto se busca con el servicio de geocodificación del teléfono (en la mayoría, el de Google, por internet), que recibe el texto y la zona aproximada de la foto (un recuadro de unos 10 km, para que no traiga calles homónimas de otra ciudad). Solo se acepta un resultado con la misma calle y número, o la misma esquina, en Uruguay y a menos de 10 km de la foto (si la foto no tiene ubicación, hay que escribir también la ciudad); el enlace y el mapa pasan a ese lugar. Si no hay un resultado seguro o no hay red, el enlace busca el texto que escribiste. Si borrás la dirección, la foto vuelve a su ubicación original, marcada para revisar.
 - **Galería** con filtro *Todas / Pendientes / Enviadas*. Cada foto muestra **«Pendiente de reportar»** o **«Enviado»**.
 - **Se guardan solo 2 días**: cada foto y su registro se borran solos 48 h después de sacarla, **estén enviadas o pendientes** (un reporte de hace más de 2 días ya no sirve y así el teléfono no acumula fotos con ubicación). La limpieza corre al abrir/volver a la app y cada hora mientras está abierta (sin WorkManager ni servicios en segundo plano). Nunca se borra una foto que se está enviando en ese momento. En la galería aparece «Se borra en X h» cuando faltan menos de 12 h, y en el detalle la fecha exacta.
 - **Envío múltiple**: mantené apretada una foto para seleccionar varias (o *Seleccionar todas*), tocá **Enviar**: se manda **una foto por mensaje**, cada una con su dirección, de la más vieja a la más nueva. Al volver de WhatsApp queda marcada como enviada y pregunta si seguir (con «No se envió» para deshacer). Menú ⋮ → *Enviar todas las pendientes*.
@@ -161,7 +161,7 @@ app/src/demo/
     WhatsAppDemoActivity.kt    chat de mentira, no envía nada
 ```
 
-Las fotos quedan en el almacenamiento privado de la app (no aparecen en la galería del teléfono), se borran solas a los 2 días y también si se desinstala la app.
+Las fotos quedan en el almacenamiento privado de la app (no aparecen en la galería del teléfono), se borran solas a los 2 días (la limpieza corre al abrir la app y cada hora mientras está abierta: si no se abre, no se borran) y también si se desinstala la app.
 
 ## Versiones
 

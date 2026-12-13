@@ -38,7 +38,8 @@ object BusquedaDireccion {
         "general gral", "doctor dr", "doctora dra", "ingeniero ing", "arquitecto arq", "coronel cnel", "teniente tte",
         "capitan cap", "almirante alte", "comandante cmte cte", "presidente pte", "profesor prof", "brigadier brig", "sargento sgto",
     )
-    private val SANTOS = abreviaturas("santo sto", "santa sta")
+    /** Formas equivalentes de una misma palabra. */
+    private val SINONIMOS = abreviaturas("santo sto", "santa sta", "setiembre septiembre")
 
     /** Separan las dos calles de una esquina. */
     private val UNION = Regex("\\s*&\\s*|\\s+(?:y|e|esquina|esq|casi)\\b\\.?\\s*")
@@ -70,17 +71,20 @@ object BusquedaDireccion {
         val puerta = puerta(pedida)
         if (puerta != null) {
             if (Regex("\\d+").findAll(c.numero ?: "").none { it.value == puerta.value }) return null
-            return comparar(pedida.substring(0, puerta.range.first), limpiar(c.calle ?: return null))
+            // "Ejemplo nº 1234": la abreviatura de número no es parte del nombre.
+            val calle = pedida.substring(0, puerta.range.first).replace(Regex("\\s(?:n|nro|numero)\\s*[º°.]?\\s*$"), " ")
+            return comparar(calle, limpiar(c.calle ?: return null))
         }
         val nombre = limpiar(c.nombre ?: return null)
+        // Sin número vale una esquina o un lugar con nombre (una plaza), pero no un punto cualquiera de una calle,
+        // aunque tenga una «y» en el nombre («Ejemplo y Prueba» puede ser una sola calle).
+        if (c.calle != null && palabras(nombre) == palabras(limpiar(c.calle))) return null
         val calles = pedida.split(UNION)
         if (calles.size == 2) {
             val lados = nombre.split(UNION)
             if (lados.size != 2) return null
             return esquina(calles, lados) ?: esquina(calles, lados.reversed())
         }
-        // Sin número ni esquina: vale un lugar con nombre (una plaza), pero no un punto cualquiera de una calle.
-        if (c.calle != null && palabras(nombre) == palabras(limpiar(c.calle))) return null
         return comparar(pedida, nombre)
     }
 
@@ -116,7 +120,7 @@ object BusquedaDireccion {
     private fun fichas(t: String) = Regex("\\d+|[a-z]+").findAll(t).map { it.value }
 
     private fun palabras(t: String): Set<String> =
-        fichas(t).filter { it !in VACIAS && it !in TIPOS && it !in TITULOS }.mapTo(HashSet()) { SANTOS[it] ?: it }
+        fichas(t).filter { it !in VACIAS && it !in TIPOS && it !in TITULOS }.mapTo(HashSet()) { SINONIMOS[it] ?: it }
 
     private fun clase(t: String, abreviaturas: Map<String, String>): Set<String> =
         fichas(t).mapNotNullTo(HashSet()) { abreviaturas[it] }
